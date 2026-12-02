@@ -70,7 +70,7 @@ export default function RegisterPage() {
                 onChange={handleChange}
                 className="eco-input"
                 required
-                placeholder="Doe"
+                placeholder="Pop"
                 style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
               />
             </div>

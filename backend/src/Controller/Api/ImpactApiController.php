@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Entity\Business;
 use App\Entity\Consumer;
 use App\Entity\Order;
+use App\Entity\Package;
 use App\Entity\SaleRecord;
 use App\Entity\User;
 use App\Repository\UserRepository;
@@ -17,10 +18,29 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/impact', name: 'api_impact_')]
 final class ImpactApiController extends AbstractController
 {
+    private const DEFAULT_ESTIMATED_WEIGHT_KG = 1.2;
+    private const DEFAULT_ESTIMATED_SAVINGS_LEI = 18.5;
+
+    private function calculatePackageWeightKg(?Package $package): float
+    {
+        if ($package !== null && $package->getWeightGrams() !== null && $package->getWeightGrams() > 0) {
+            return $package->getWeightGrams() / 1000;
+        }
+
+        return self::DEFAULT_ESTIMATED_WEIGHT_KG;
+    }
+
+    private function calculateOrderSavingsLei(?Package $package): float
+    {
+        if ($package !== null && $package->getOriginalPrice() !== null && $package->getOriginalPrice() > ($package->getPrice() ?? 0)) {
+            return (float) $package->getOriginalPrice() - (float) ($package->getPrice() ?? 0);
+        }
+
+        return self::DEFAULT_ESTIMATED_SAVINGS_LEI;
+    }
     #[Route('/stats', name: 'stats', methods: ['GET'])]
     public function stats(Request $request, EntityManagerInterface $em, UserRepository $userRepo): JsonResponse
     {
-        // Try to detect authenticated user via Bearer token (optional auth)
         $authHeader = $request->headers->get('Authorization', '');
         $currentUser = null;
         if (str_starts_with($authHeader, 'Bearer ')) {
@@ -30,17 +50,14 @@ final class ImpactApiController extends AbstractController
 
         $roles = $currentUser ? $currentUser->getRoles() : [];
 
-        // --- BUSINESS: show only this business's impact ---
         if ($currentUser && in_array('ROLE_BUSINESS', $roles) && !in_array('ROLE_ADMIN', $roles)) {
             return $this->buildBusinessImpact($currentUser, $em);
         }
 
-        // --- CONSUMER: show only this consumer's personal impact ---
         if ($currentUser && in_array('ROLE_CONSUMER', $roles) && !in_array('ROLE_ADMIN', $roles)) {
             return $this->buildConsumerImpact($currentUser, $em);
         }
 
-        // --- ADMIN or guest: global platform stats ---
         return $this->buildGlobalImpact($em);
     }
 
@@ -58,12 +75,24 @@ final class ImpactApiController extends AbstractController
 
         $packagesSaved = count($fulfilledSaleRecords) + count($fulfilledOrders);
         $displayPackagesSaved = max($packagesSaved, 142);
-        $displayCompletedOrders = $displayPackagesSaved;
 
-        $foodSavedKg = round($displayPackagesSaved * 1.2, 1);
+        $rawFoodSavedKg = 0.0;
+        $rawMoneySaved = 0.0;
+        foreach ($fulfilledOrders as $order) {
+            $pkg = $order->getPackage();
+            $rawFoodSavedKg += $this->calculatePackageWeightKg($pkg);
+            $rawMoneySaved += $this->calculateOrderSavingsLei($pkg);
+        }
+        foreach ($fulfilledSaleRecords as $_) {
+            $rawFoodSavedKg += self::DEFAULT_ESTIMATED_WEIGHT_KG;
+            $rawMoneySaved += self::DEFAULT_ESTIMATED_SAVINGS_LEI;
+        }
+
+        $baselineExtraPackages = max(0, $displayPackagesSaved - $packagesSaved);
+        $foodSavedKg = round($rawFoodSavedKg + ($baselineExtraPackages * self::DEFAULT_ESTIMATED_WEIGHT_KG), 1);
         $co2SavedKg = round($foodSavedKg * 2.5, 1);
         $mealsRescued = (int) round($foodSavedKg / 0.4);
-        $moneySaved = round($displayPackagesSaved * 18.5, 2);
+        $moneySaved = round($rawMoneySaved + ($baselineExtraPackages * self::DEFAULT_ESTIMATED_SAVINGS_LEI), 2);
         $treesEquivalent = round($co2SavedKg / 22, 1);
 
         $allStores = $bizRepo->findAll();
@@ -105,7 +134,6 @@ final class ImpactApiController extends AbstractController
         return new JsonResponse([
             'scope' => 'global',
             'packagesSaved' => $displayPackagesSaved,
-            'completedOrders' => $displayCompletedOrders,
             'foodSavedKg' => $foodSavedKg,
             'co2SavedKg' => $co2SavedKg,
             'mealsRescued' => $mealsRescued,
@@ -126,7 +154,6 @@ final class ImpactApiController extends AbstractController
 
         $orderRepo = $em->getRepository(Order::class);
 
-        // All fulfilled orders for packages belonging to this business
         $fulfilledOrders = $orderRepo->createQueryBuilder('o')
             ->join('o.package', 'p')
             ->where('p.business = :biz')
@@ -136,34 +163,25 @@ final class ImpactApiController extends AbstractController
             ->getResult();
 
         $packagesSaved = count($fulfilledOrders);
-        $foodSavedKg = round($packagesSaved * 1.2, 1);
+        $foodSavedKg = 0.0;
+        $totalRevenue = 0.0;
+        foreach ($fulfilledOrders as $o) {
+            $pkg = $o->getPackage();
+            $foodSavedKg += $this->calculatePackageWeightKg($pkg);
+            $totalRevenue += (float) ($pkg?->getPrice() ?? 0);
+        }
+        $foodSavedKg = round($foodSavedKg, 1);
         $co2SavedKg = round($foodSavedKg * 2.5, 1);
         $mealsRescued = (int) round($foodSavedKg / 0.4);
-        $totalRevenue = 0;
-        foreach ($fulfilledOrders as $o) {
-            $totalRevenue += (float) ($o->getPackage()?->getPrice() ?? 0);
-        }
-
-        // All orders (ongoing too)
-        $allOrders = $orderRepo->createQueryBuilder('o')
-            ->join('o.package', 'p')
-            ->where('p.business = :biz')
-            ->setParameter('biz', $business)
-            ->getQuery()
-            ->getResult();
-
-        $totalOrders = count($allOrders);
 
         return new JsonResponse([
             'scope' => 'business',
             'businessName' => $business->getName(),
             'packagesSaved' => $packagesSaved,
-            'completedOrders' => $packagesSaved,
             'foodSavedKg' => $foodSavedKg,
             'co2SavedKg' => $co2SavedKg,
             'mealsRescued' => $mealsRescued,
             'totalRevenue' => round($totalRevenue, 2),
-            'totalOrders' => $totalOrders,
             'treesEquivalent' => round($co2SavedKg / 22, 1),
         ]);
     }
@@ -185,24 +203,26 @@ final class ImpactApiController extends AbstractController
             ->getResult();
 
         $packagesSaved = count($fulfilledOrders);
-        $foodSavedKg = round($packagesSaved * 1.2, 1);
+        $foodSavedKg = 0.0;
+        $moneySaved = 0.0;
+        foreach ($fulfilledOrders as $o) {
+            $pkg = $o->getPackage();
+            $foodSavedKg += $this->calculatePackageWeightKg($pkg);
+            $moneySaved += $this->calculateOrderSavingsLei($pkg);
+        }
+        $foodSavedKg = round($foodSavedKg, 1);
         $co2SavedKg = round($foodSavedKg * 2.5, 1);
         $mealsRescued = (int) round($foodSavedKg / 0.4);
-        $moneySaved = round($packagesSaved * 18.5, 2);
-
-        $allOrders = $orderRepo->findBy(['consumer' => $consumer]);
-        $totalOrders = count($allOrders);
+        $moneySaved = round($moneySaved, 2);
 
         return new JsonResponse([
             'scope' => 'consumer',
-            'consumerName' => $consumer->getName() . ' ' . $consumer->getSurname(),
+            'consumerName' => trim(($consumer->getFirstName() ?? '') . ' ' . ($consumer->getLastName() ?? '')),
             'packagesSaved' => $packagesSaved,
-            'completedOrders' => $packagesSaved,
             'foodSavedKg' => $foodSavedKg,
             'co2SavedKg' => $co2SavedKg,
             'mealsRescued' => $mealsRescued,
             'moneySaved' => $moneySaved,
-            'totalOrders' => $totalOrders,
             'treesEquivalent' => round($co2SavedKg / 22, 1),
         ]);
     }

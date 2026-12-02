@@ -16,6 +16,7 @@ export default function PackageFormPage() {
     price: '',
     originalPrice: '',
     discountPercentage: '',
+    weightGrams: '',
     categoryId: '',
   });
   const [photo, setPhoto] = useState(null);
@@ -39,6 +40,7 @@ export default function PackageFormPage() {
           price: pkg.price || '',
           originalPrice: pkg.originalPrice || '',
           discountPercentage: pkg.discountPercentage || '',
+          weightGrams: pkg.weightGrams || '',
           categoryId: pkg.category?.id || '',
         });
       });
@@ -81,6 +83,7 @@ export default function PackageFormPage() {
       data.append('categoryId', formData.categoryId);
       if (formData.originalPrice) data.append('originalPrice', formData.originalPrice);
       if (formData.discountPercentage) data.append('discountPercentage', formData.discountPercentage);
+      if (formData.weightGrams) data.append('weightGrams', formData.weightGrams);
       if (photo) data.append('photo', photo);
 
       if (isEdit) {
@@ -188,6 +191,21 @@ export default function PackageFormPage() {
                 style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
               />
             </div>
+          </div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontWeight: 600, marginBottom: '6px' }}>Weight (grams, optional)</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              name="weightGrams"
+              value={formData.weightGrams}
+              onChange={handleChange}
+              className="eco-input"
+              placeholder="e.g. 850 (if omitted, 1200 g is estimated for impact stats)"
+              style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+            />
           </div>
 
           <div style={{ marginBottom: '16px' }}>

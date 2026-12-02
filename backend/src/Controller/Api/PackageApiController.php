@@ -171,9 +171,14 @@ final class PackageApiController extends AbstractController
             $package->setOriginalPrice((float) $originalPrice);
         }
 
-        $discount = $request->request->get('discountPercentage');
+        $discount = $json['discountPercentage'] ?? $request->request->get('discountPercentage');
         if ($discount !== null && $discount !== '') {
             $package->setDiscountPercentage((int) $discount);
+        }
+
+        $weightGrams = $json['weightGrams'] ?? $request->request->get('weightGrams');
+        if ($weightGrams !== null && $weightGrams !== '' && (int) $weightGrams > 0) {
+            $package->setWeightGrams((int) $weightGrams);
         }
 
         // Handle photo upload
@@ -239,6 +244,10 @@ final class PackageApiController extends AbstractController
         if (isset($data['discountPercentage'])) {
             $package->setDiscountPercentage($data['discountPercentage'] ? (int) $data['discountPercentage'] : null);
         }
+        if (array_key_exists('weightGrams', $data)) {
+            $weight = (int) $data['weightGrams'];
+            $package->setWeightGrams($weight > 0 ? $weight : null);
+        }
 
         /** @var UploadedFile|null $photoFile */
         $photoFile = $request->files->get('photo');
@@ -298,6 +307,7 @@ final class PackageApiController extends AbstractController
             'price' => $pkg->getPrice(),
             'originalPrice' => $pkg->getOriginalPrice(),
             'discountPercentage' => $pkg->getDiscountPercentage(),
+            'weightGrams' => $pkg->getWeightGrams(),
             'photo' => $pkg->getPhoto(),
             'createdAt' => $pkg->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             'isOrdered' => $order !== null,

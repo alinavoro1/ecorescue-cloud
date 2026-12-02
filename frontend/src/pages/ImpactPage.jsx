@@ -89,10 +89,10 @@ export default function ImpactPage() {
         </div>
       )}
 
-      {/* Main 4 KPI Hero Tiles */}
+      {/* Main 3 KPI Hero Tiles */}
       <div className="row g-4" style={{ marginBottom: '36px' }}>
         {/* 1. Pachete Salvate */}
-        <div className="col-12 col-sm-6 col-lg-3">
+        <div className="col-12 col-md-4">
           <div
             className="eco-card"
             style={{
@@ -121,8 +121,8 @@ export default function ImpactPage() {
           </div>
         </div>
 
-        {/* 2. Cantitate Estimată Mâncare Salvată */}
-        <div className="col-12 col-sm-6 col-lg-3">
+        {/* 2. Cantitate Mâncare Salvată */}
+        <div className="col-12 col-md-4">
           <div
             className="eco-card"
             style={{
@@ -146,43 +146,13 @@ export default function ImpactPage() {
               Alimente Salvate
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Estimare hrană comestibilă
+              Gramaj real (sau estimat unde lipsește)
             </div>
           </div>
         </div>
 
-        {/* 3. Rezervări Finalizate */}
-        <div className="col-12 col-sm-6 col-lg-3">
-          <div
-            className="eco-card"
-            style={{
-              padding: '26px 20px',
-              textAlign: 'center',
-              borderTop: '5px solid #8b5cf6',
-              height: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              boxShadow: '0 4px 16px rgba(139, 92, 246, 0.1)',
-            }}
-          >
-            <div style={{ fontSize: '1.6rem', marginBottom: '6px', color: '#8b5cf6' }}>
-              <i className="bi bi-check2-circle"></i>
-            </div>
-            <div style={{ fontSize: '2.5rem', fontWeight: 800, color: '#5b21b6', lineHeight: 1.1 }}>
-              {impact.completedOrders}
-            </div>
-            <div style={{ fontWeight: 700, fontSize: '14px', marginTop: '8px', color: 'var(--text)' }}>
-              Rezervări Finalizate
-            </div>
-            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Comenzi onorate cu succes
-            </div>
-          </div>
-        </div>
-
-        {/* 4. CO2 sau Revenue (context-dependent) */}
-        <div className="col-12 col-sm-6 col-lg-3">
+        {/* 3. CO2 Prevenit */}
+        <div className="col-12 col-md-4">
           <div
             className="eco-card"
             style={{
@@ -333,29 +303,6 @@ export default function ImpactPage() {
                   </div>
                 ))}
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Business-only: extra stats row */}
-      {scope === 'business' && impact.totalOrders > 0 && (
-        <div className="eco-card" style={{ padding: '24px', marginBottom: '36px' }}>
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 800, marginBottom: '16px' }}>
-            Rezumat Activitate Magazin
-          </h3>
-          <div className="row g-3">
-            <div className="col-12 col-sm-4 text-center">
-              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--primary)' }}>{impact.totalOrders}</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>Total rezervări primite</div>
-            </div>
-            <div className="col-12 col-sm-4 text-center">
-              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#10b981' }}>{impact.completedOrders}</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>Comenzi finalizate</div>
-            </div>
-            <div className="col-12 col-sm-4 text-center">
-              <div style={{ fontSize: '1.8rem', fontWeight: 800, color: '#5b21b6' }}>{impact.totalRevenue} lei</div>
-              <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>Venituri încasate</div>
             </div>
           </div>
         </div>

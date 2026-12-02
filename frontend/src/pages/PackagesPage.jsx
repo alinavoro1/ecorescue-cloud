@@ -325,6 +325,7 @@ export default function PackagesPage() {
 
           <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
             from <strong>{pkg.business?.name}</strong>
+            {pkg.weightGrams ? ` • ~${pkg.weightGrams >= 1000 ? `${Number((pkg.weightGrams / 1000).toFixed(2))} kg` : `${pkg.weightGrams} g`}` : ''}
           </div>
 
           <div className="eco-package-actions" style={{ marginTop: '12px' }}>

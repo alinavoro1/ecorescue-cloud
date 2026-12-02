@@ -176,6 +176,17 @@ export default function PackageDetailPage() {
             </span>
           </div>
 
+          {pkg.weightGrams && (
+            <div className="eco-detail-row">
+              <span className="eco-detail-label">Weight</span>
+              <span className="eco-detail-value">
+                {pkg.weightGrams >= 1000
+                  ? `${Number((pkg.weightGrams / 1000).toFixed(2))} kg (${pkg.weightGrams} g)`
+                  : `${pkg.weightGrams} g`}
+              </span>
+            </div>
+          )}
+
           <div className="eco-detail-row">
             <span className="eco-detail-label">Description</span>
             <span className="eco-detail-value">{pkg.description}</span>

@@ -45,6 +45,9 @@ class Package
     #[ORM\Column(nullable: true)]
     private ?int $discountPercentage = null;
 
+    #[ORM\Column(nullable: true)]
+    private ?int $weightGrams = null;
+
     public function getId(): ?int
     {
         return $this->id;
@@ -169,6 +172,17 @@ class Package
     public function setDiscountPercentage(?int $discountPercentage): static
     {
         $this->discountPercentage = $discountPercentage;
+        return $this;
+    }
+
+    public function getWeightGrams(): ?int
+    {
+        return $this->weightGrams;
+    }
+
+    public function setWeightGrams(?int $weightGrams): static
+    {
+        $this->weightGrams = $weightGrams;
         return $this;
     }
 

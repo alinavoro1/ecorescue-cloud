@@ -72,6 +72,7 @@ final class BusinessApiController extends AbstractController
                     'price' => $package->getPrice(),
                     'originalPrice' => $package->getOriginalPrice(),
                     'discountPercentage' => $package->getDiscountPercentage(),
+                    'weightGrams' => $package->getWeightGrams(),
                     'photo' => $package->getPhoto(),
                     'category' => $package->getCategory()?->getName(),
                 ];
@@ -376,6 +377,7 @@ final class BusinessApiController extends AbstractController
                 'price' => (float) $pkg->getPrice(),
                 'originalPrice' => $pkg->getOriginalPrice() ? (float) $pkg->getOriginalPrice() : null,
                 'discountPercentage' => $pkg->getDiscountPercentage(),
+                'weightGrams' => $pkg->getWeightGrams(),
                 'category' => $pkg->getCategory()?->getName(),
                 'photo' => $pkg->getPhoto(),
                 'createdAt' => $pkg->getCreatedAt()?->format(\DateTimeInterface::ATOM),
