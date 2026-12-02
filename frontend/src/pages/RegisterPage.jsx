@@ -22,10 +22,38 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+
+    if (!formData.firstName.trim() || formData.firstName.trim().length < 2) {
+      setError('First name must be at least 2 characters.');
+      return;
+    }
+    if (!formData.lastName.trim() || formData.lastName.trim().length < 2) {
+      setError('Last name must be at least 2 characters.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (!formData.phoneNumber.trim() || formData.phoneNumber.replace(/\D/g, '').length < 9) {
+      setError('Please enter a valid phone number (at least 9 digits).');
+      return;
+    }
+    if (!formData.password || formData.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
     setLoading(true);
 
     try {
-      await register(formData);
+      await register({
+        ...formData,
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        email: formData.email.trim(),
+        phoneNumber: formData.phoneNumber.trim(),
+      });
       navigate('/packages');
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed. Please check your data.');

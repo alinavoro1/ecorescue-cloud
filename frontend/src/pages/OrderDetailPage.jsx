@@ -1,0 +1,230 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import api, { API_BASE_URL } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
+
+export default function OrderDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, isBusiness, isConsumer, isAdmin } = useAuth();
+  const { showConfirm, showAlert } = useDialog();
+
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  const fetchOrder = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get(`/api/orders/${id}`);
+      setOrder(res.data);
+    } catch (err) {
+      setError(err.response?.data?.error || 'Order not found.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchOrder();
+  }, [id]);
+
+  const formatDate = (isoString) => {
+    if (!isoString) return '';
+    return new Date(isoString).toLocaleString([], {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const formatTime = (isoString) => {
+    if (!isoString) return '';
+    return new Date(isoString).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const handleCancel = async () => {
+    const confirmed = await showConfirm({
+      title: 'Anulare comandă',
+      message: `Sigur doriți să anulați comanda #${order.id}?`,
+      confirmText: 'Anulează comanda',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    try {
+      await api.delete(`/api/orders/${order.id}/cancel`);
+      navigate('/orders');
+    } catch (err) {
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to cancel order.' });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleFulfill = async () => {
+    const confirmed = await showConfirm({
+      title: 'Confirmare ridicare',
+      message: `Confirmați că pachetul din comanda #${order.id} a fost ridicat de client?`,
+      confirmText: 'Confirmă ridicarea',
+      variant: 'success',
+    });
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    try {
+      await api.post(`/api/orders/${order.id}/fulfill`);
+      fetchOrder();
+    } catch (err) {
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to fulfill order.' });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: '50px' }}>
+        <div className="spinner-border text-success" role="status"></div>
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div style={{ maxWidth: '600px', margin: '40px auto' }}>
+        <Link to="/orders" className="eco-btn eco-btn-ghost" style={{ marginBottom: '16px' }}>
+          ← Back to Orders
+        </Link>
+        <div className="alert alert-danger">{error || 'Order not found.'}</div>
+      </div>
+    );
+  }
+
+  const pkg = order.package;
+  const business = pkg?.business;
+  const isFulfilled = !!order.fulfilledAt;
+  const isMyStore = isBusiness && user?.business?.id === business?.id;
+  const canCancel = !isFulfilled && (isConsumer || isMyStore || isAdmin);
+  const canFulfill = !isFulfilled && (isMyStore || isAdmin);
+
+  return (
+    <div style={{ maxWidth: '720px', margin: '0 auto', paddingBottom: '40px' }}>
+      <Link to="/orders" className="eco-btn eco-btn-ghost" style={{ marginBottom: '20px' }}>
+        ← Back to Orders
+      </Link>
+
+      <div className="eco-detail-card" style={{ maxWidth: 'none' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+          <h1 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800 }}>Order #{order.id}</h1>
+          <span className={`badge ${isFulfilled ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
+            {isFulfilled ? 'Fulfilled' : 'Ongoing Reservation'}
+          </span>
+        </div>
+
+        {pkg?.photo && (
+          <img
+            src={`${API_BASE_URL}${pkg.photo}`}
+            alt={pkg.name}
+            style={{ width: '100%', maxHeight: '260px', objectFit: 'cover', borderRadius: '12px', marginBottom: '20px' }}
+          />
+        )}
+
+        <div className="eco-detail-row">
+          <span className="eco-detail-label">Package</span>
+          <span className="eco-detail-value" style={{ fontWeight: 700 }}>
+            {pkg?.id ? <Link to={`/packages/${pkg.id}`}>{pkg.name}</Link> : pkg?.name}
+          </span>
+        </div>
+
+        <div className="eco-detail-row">
+          <span className="eco-detail-label">Price</span>
+          <span className="eco-detail-value" style={{ fontWeight: 700, color: 'var(--primary)' }}>
+            {Number(pkg?.price || 0).toFixed(2)} lei
+          </span>
+        </div>
+
+        <div className="eco-detail-row">
+          <span className="eco-detail-label">Reserved At</span>
+          <span className="eco-detail-value">{formatDate(order.createdAt)}</span>
+        </div>
+
+        {!isFulfilled && order.limitTime && (
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Pickup Deadline</span>
+            <span className="eco-detail-value" style={{ color: '#b45309', fontWeight: 700 }}>
+              {formatTime(order.limitTime)}
+            </span>
+          </div>
+        )}
+
+        {isFulfilled && (
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Fulfilled At</span>
+            <span className="eco-detail-value" style={{ color: '#059669', fontWeight: 600 }}>
+              {formatDate(order.fulfilledAt)}
+            </span>
+          </div>
+        )}
+
+        {business && (
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Business</span>
+            <span className="eco-detail-value">
+              <Link to={`/businesses/${business.id}`}>{business.name}</Link>
+              <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                {business.street} {business.houseNumber}, {business.city} • {business.phoneNumber}
+              </div>
+            </span>
+          </div>
+        )}
+
+        {order.consumer && (
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Customer</span>
+            <span className="eco-detail-value">
+              {order.consumer.name || order.consumer.email}
+              {order.consumer.phoneNumber ? ` • ${order.consumer.phoneNumber}` : ''}
+            </span>
+          </div>
+        )}
+
+        {(canFulfill || canCancel) && (
+          <div style={{ display: 'flex', gap: '10px', marginTop: '24px', flexWrap: 'wrap' }}>
+            {canFulfill && (
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleFulfill}
+                className="eco-btn eco-btn-primary"
+                style={{ flex: 1, justifyContent: 'center' }}
+              >
+                Mark as Fulfilled
+              </button>
+            )}
+            {canCancel && (
+              <button
+                type="button"
+                disabled={actionLoading}
+                onClick={handleCancel}
+                className="eco-btn eco-btn-danger"
+                style={{ flex: canFulfill ? undefined : 1, justifyContent: 'center' }}
+              >
+                Cancel Order
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+

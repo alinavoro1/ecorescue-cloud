@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function BusinessDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isBusiness, isAdmin } = useAuth();
+  const { showConfirm, showAlert } = useDialog();
   const [business, setBusiness] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
@@ -72,17 +74,23 @@ export default function BusinessDetailPage() {
       setBusiness((prev) => ({ ...prev, ...res.data }));
       setIsEditing(false);
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update business');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update business' });
     }
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this business?')) return;
+    const confirmed = await showConfirm({
+      title: 'Ștergere magazin',
+      message: 'Sigur doriți să ștergeți acest magazin?',
+      confirmText: 'Șterge',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/businesses/${id}`);
       navigate('/businesses');
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to delete business');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete business' });
     }
   };
 

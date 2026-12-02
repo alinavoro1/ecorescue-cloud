@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { useDialog } from '../context/DialogContext';
 
 export default function BusinessTypesPage() {
+  const { showConfirm, showAlert } = useDialog();
   const [businessTypes, setBusinessTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -31,7 +33,7 @@ export default function BusinessTypesPage() {
       setShowCreate(false);
       fetchBusinessTypes();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to create business type');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to create business type' });
     }
   };
 
@@ -44,18 +46,24 @@ export default function BusinessTypesPage() {
       setEditName('');
       fetchBusinessTypes();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update business type');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update business type' });
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this type?')) return;
+    const confirmed = await showConfirm({
+      title: 'Ștergere tip',
+      message: 'Sigur doriți să ștergeți acest tip de business?',
+      confirmText: 'Șterge',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/business-types/${id}`);
       if (viewingType?.id === id) setViewingType(null);
       fetchBusinessTypes();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to delete business type');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete business type' });
     }
   };
 

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
+import { useDialog } from '../context/DialogContext';
 
 export default function CategoriesPage() {
+  const { showConfirm, showAlert } = useDialog();
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -31,7 +33,7 @@ export default function CategoriesPage() {
       setShowCreate(false);
       fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to create category');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to create category' });
     }
   };
 
@@ -44,18 +46,24 @@ export default function CategoriesPage() {
       setEditName('');
       fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update category');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update category' });
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this category?')) return;
+    const confirmed = await showConfirm({
+      title: 'Ștergere categorie',
+      message: 'Sigur doriți să ștergeți această categorie?',
+      confirmText: 'Șterge',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/categories/${id}`);
       if (viewingCategory?.id === id) setViewingCategory(null);
       fetchCategories();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to delete category');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete category' });
     }
   };
 

@@ -182,16 +182,8 @@ final class PackageApiController extends AbstractController
         }
 
         // Handle photo upload
-        /** @var UploadedFile|null $photoFile */
-        $photoFile = $request->files->get('photo');
-        if ($photoFile) {
-            $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/packages';
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
-            $newFilename = uniqid() . '.' . $photoFile->guessExtension();
-            $photoFile->move($uploadDir, $newFilename);
-            $package->setPhoto('/uploads/packages/' . $newFilename);
+        if ($uploadError = $this->handlePhotoUpload($request, $package)) {
+            return $uploadError;
         }
 
         $entityManager->persist($package);
@@ -249,16 +241,8 @@ final class PackageApiController extends AbstractController
             $package->setWeightGrams($weight > 0 ? $weight : null);
         }
 
-        /** @var UploadedFile|null $photoFile */
-        $photoFile = $request->files->get('photo');
-        if ($photoFile) {
-            $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/packages';
-            if (!is_dir($uploadDir)) {
-                mkdir($uploadDir, 0777, true);
-            }
-            $newFilename = uniqid() . '.' . $photoFile->guessExtension();
-            $photoFile->move($uploadDir, $newFilename);
-            $package->setPhoto('/uploads/packages/' . $newFilename);
+        if ($uploadError = $this->handlePhotoUpload($request, $package)) {
+            return $uploadError;
         }
 
         $entityManager->flush();
@@ -293,6 +277,43 @@ final class PackageApiController extends AbstractController
         $entityManager->flush();
 
         return new JsonResponse(['message' => 'Package deleted successfully']);
+    }
+
+    private function handlePhotoUpload(Request $request, Package $package): ?JsonResponse
+    {
+        /** @var UploadedFile|null $photoFile */
+        $photoFile = $request->files->get('photo');
+        if (!$photoFile) {
+            return null;
+        }
+
+        if (!$photoFile->isValid()) {
+            return new JsonResponse(
+                ['error' => 'Photo upload failed: ' . $photoFile->getErrorMessage()],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+
+        $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        $mimeType = $photoFile->getMimeType();
+        if ($mimeType === null || !in_array($mimeType, $allowedMimeTypes, true)) {
+            return new JsonResponse(
+                ['error' => 'Invalid image format. Allowed: JPG, PNG, WEBP, GIF.'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+
+        $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/packages';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0777, true);
+        }
+
+        $extension = $photoFile->guessExtension() ?: $photoFile->getClientOriginalExtension() ?: 'jpg';
+        $newFilename = uniqid() . '.' . $extension;
+        $photoFile->move($uploadDir, $newFilename);
+        $package->setPhoto('/uploads/packages/' . $newFilename);
+
+        return null;
     }
 
     public function serializePackage(Package $pkg): array

@@ -55,14 +55,18 @@ export function AuthProvider({ children }) {
     return receivedUser;
   };
 
-  const logout = async () => {
-    try {
-      await api.post('/api/auth/logout');
-    } catch {}
-    setToken(null);
-    setUser(null);
+  const logout = () => {
+    const currentToken = localStorage.getItem('token');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    setToken(null);
+    setUser(null);
+
+    if (currentToken) {
+      api.post('/api/auth/logout', {}, {
+        headers: { Authorization: `Bearer ${currentToken}` },
+      }).catch(() => {});
+    }
   };
 
   const roles = user?.roles || [];

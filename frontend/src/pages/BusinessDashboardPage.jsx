@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function BusinessDashboardPage() {
   const { id: paramId } = useParams();
   const { user, isBusiness, isAdmin } = useAuth();
+  const { showConfirm } = useDialog();
   const businessId = paramId || user?.business?.id;
 
   const [dashboard, setDashboard] = useState(null);
@@ -39,7 +41,13 @@ export default function BusinessDashboardPage() {
   }, [businessId]);
 
   const handleFulfillOrder = async (orderId) => {
-    if (!window.confirm(`Confirmați că această comandă (#${orderId}) a fost ridicată de client?`)) return;
+    const confirmed = await showConfirm({
+      title: 'Finalizare comandă',
+      message: `Confirmați că această comandă (#${orderId}) a fost ridicată de client?`,
+      confirmText: 'Confirmă ridicarea',
+      variant: 'success',
+    });
+    if (!confirmed) return;
     setActionLoading(true);
     try {
       await api.post(`/api/orders/${orderId}/fulfill`);
@@ -53,7 +61,13 @@ export default function BusinessDashboardPage() {
   };
 
   const handleCancelOrder = async (orderId) => {
-    if (!window.confirm(`Sigur doriți să anulați comanda #${orderId}?`)) return;
+    const confirmed = await showConfirm({
+      title: 'Anulare comandă',
+      message: `Sigur doriți să anulați comanda #${orderId}?`,
+      confirmText: 'Anulează comanda',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     setActionLoading(true);
     try {
       await api.post(`/api/orders/${orderId}/cancel`);

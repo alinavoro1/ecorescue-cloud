@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { DialogProvider } from './context/DialogContext';
 import Navbar from './components/Navbar';
 
 import HomePage from './pages/HomePage';
@@ -14,6 +15,7 @@ import BusinessDetailPage from './pages/BusinessDetailPage';
 import BusinessDashboardPage from './pages/BusinessDashboardPage';
 import BusinessStatsPage from './pages/BusinessStatsPage';
 import OrdersPage from './pages/OrdersPage';
+import OrderDetailPage from './pages/OrderDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import ConsumersPage from './pages/ConsumersPage';
 import ConsumerDetailPage from './pages/ConsumerDetailPage';
@@ -96,6 +98,14 @@ function AppContent() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/orders/:id"
+              element={
+                <ProtectedRoute>
+                  <OrderDetailPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Consumer / User Profile */}
             <Route
@@ -159,9 +169,11 @@ function AppContent() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
+      <DialogProvider>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </DialogProvider>
     </BrowserRouter>
   );
 }

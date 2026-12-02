@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function OrdersPage() {
   const { user, isAdmin, isBusiness, isConsumer } = useAuth();
+  const { showConfirm } = useDialog();
   const [orders, setOrders] = useState({ ongoing: [], past: [] });
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState(null);
@@ -58,7 +61,13 @@ export default function OrdersPage() {
   };
 
   const handleCancel = async (orderId) => {
-    if (!window.confirm('Cancel this order?')) return;
+    const confirmed = await showConfirm({
+      title: 'Anulare comandă',
+      message: 'Sigur doriți să anulați această comandă?',
+      confirmText: 'Anulează comanda',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/orders/${orderId}/cancel`);
       notify('success', 'Order cancelled successfully.');
@@ -69,7 +78,13 @@ export default function OrdersPage() {
   };
 
   const handleFulfill = async (orderId) => {
-    if (!window.confirm('Confirm that the customer picked up this package?')) return;
+    const confirmed = await showConfirm({
+      title: 'Confirmare ridicare',
+      message: 'Confirmați că acest pachet a fost ridicat de client?',
+      confirmText: 'Confirmă ridicarea',
+      variant: 'success',
+    });
+    if (!confirmed) return;
     try {
       await api.post(`/api/orders/${orderId}/fulfill`);
       notify('success', 'Order marked as fulfilled!');
@@ -280,7 +295,9 @@ export default function OrdersPage() {
                 return (
                   <div key={order.id} className="eco-order-card" style={{ borderLeft: '4px solid var(--primary)' }}>
                     <div className="eco-order-header">
-                      <div className="eco-order-id">Order #{order.id}</div>
+                      <Link to={`/orders/${order.id}`} className="eco-order-id" style={{ textDecoration: 'none', color: 'inherit' }}>
+                        Order #{order.id}
+                      </Link>
                       <div className="eco-order-date">{formatDate(order.createdAt)}</div>
                     </div>
 
@@ -346,7 +363,15 @@ export default function OrdersPage() {
                       </div>
                     )}
 
-                    <div className="eco-order-actions" style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+                    <div className="eco-order-actions" style={{ display: 'flex', gap: '8px', marginTop: '16px', flexWrap: 'wrap' }}>
+                      <Link
+                        to={`/orders/${order.id}`}
+                        className="eco-btn eco-btn-ghost"
+                        style={{ padding: '8px 14px', justifyContent: 'center' }}
+                      >
+                        Details
+                      </Link>
+
                       {isMyStore && (
                         <button
                           type="button"
@@ -358,14 +383,14 @@ export default function OrdersPage() {
                         </button>
                       )}
 
-                      {(isMyStore || isAdmin) && (
+                      {(isConsumer || isMyStore || isAdmin) && (
                         <button
                           type="button"
                           onClick={() => handleCancel(order.id)}
                           className="eco-btn eco-btn-danger"
                           style={{ padding: '8px 14px' }}
                         >
-                          Cancel
+                          Cancel Order
                         </button>
                       )}
                     </div>
@@ -391,7 +416,9 @@ export default function OrdersPage() {
                 return (
                   <div key={order.id} className="eco-order-card" style={{ borderLeft: '4px solid #94a3b8' }}>
                     <div className="eco-order-header">
-                      <div className="eco-order-id">Order #{order.id}</div>
+                      <Link to={`/orders/${order.id}`} className="eco-order-id" style={{ textDecoration: 'none', color: 'inherit' }}>
+                        Order #{order.id}
+                      </Link>
                       <div className="eco-order-date">{formatDate(order.createdAt)}</div>
                     </div>
 

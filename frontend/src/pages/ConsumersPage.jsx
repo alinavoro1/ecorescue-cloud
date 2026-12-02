@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function ConsumersPage() {
   const { isAdmin } = useAuth();
+  const { showAlert } = useDialog();
   const [consumers, setConsumers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -49,7 +51,7 @@ export default function ConsumersPage() {
       setAccountPassword('');
       fetchConsumers();
     } catch (err) {
-      alert(err.response?.data?.error || 'Eroare la crearea contului.');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Eroare la crearea contului.' });
     } finally {
       setCreatingAccount(false);
     }

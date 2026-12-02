@@ -5,6 +5,7 @@ namespace App\Controller\Api;
 use App\Entity\Consumer;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Service\EcoMailer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -51,7 +52,8 @@ final class AuthController extends AbstractController
         Request $request,
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        EcoMailer $ecoMailer
     ): JsonResponse {
         $data = json_decode($request->getContent(), true) ?? [];
 
@@ -86,6 +88,8 @@ final class AuthController extends AbstractController
         $entityManager->persist($consumer);
         $entityManager->persist($user);
         $entityManager->flush();
+
+        $ecoMailer->sendWelcomeEmail($user->getEmail(), $firstName);
 
         return new JsonResponse([
             'message' => 'Registration successful',

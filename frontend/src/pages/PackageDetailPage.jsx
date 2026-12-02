@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { API_BASE_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function PackageDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isAuthenticated, isBusiness, isConsumer, isAdmin } = useAuth();
+  const { showConfirm, showAlert } = useDialog();
 
   const [pkg, setPkg] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,23 +39,35 @@ export default function PackageDetailPage() {
       navigate('/login');
       return;
     }
-    if (!window.confirm('Confirm order for this package?')) return;
+    const confirmed = await showConfirm({
+      title: 'Confirmare rezervare',
+      message: `Confirmați rezervarea pentru pachetul "${pkg?.name}"?`,
+      confirmText: 'Rezervă pachetul',
+      variant: 'primary',
+    });
+    if (!confirmed) return;
 
     try {
       await api.post('/api/orders', { packageId: pkg.id });
       navigate('/orders');
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to place order.');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to place order.' });
     }
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this package?')) return;
+    const confirmed = await showConfirm({
+      title: 'Ștergere pachet',
+      message: 'Sigur doriți să ștergeți acest pachet?',
+      confirmText: 'Șterge',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/packages/${id}`);
       navigate('/packages');
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to delete package.');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete package.' });
     }
   };
 

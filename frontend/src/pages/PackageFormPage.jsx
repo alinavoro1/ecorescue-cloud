@@ -64,21 +64,101 @@ export default function PackageFormPage() {
     });
   };
 
+  const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+  const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
   const handleFileChange = (e) => {
-    if (e.target.files && e.target.files[0]) {
-      setPhoto(e.target.files[0]);
+    const file = e.target.files?.[0];
+    if (!file) {
+      setPhoto(null);
+      return;
     }
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setError('Invalid image format. Please choose a JPG, PNG, WEBP, or GIF file.');
+      setPhoto(null);
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_PHOTO_BYTES) {
+      setError('Image is too large (max 2 MB). Please choose a smaller image.');
+      setPhoto(null);
+      e.target.value = '';
+      return;
+    }
+
+    setError(null);
+    setPhoto(file);
+  };
+
+  const validateForm = () => {
+    if (!formData.name.trim() || formData.name.trim().length < 2) {
+      return 'Package title must be at least 2 characters.';
+    }
+    if (!formData.categoryId) {
+      return 'Please select a category.';
+    }
+
+    const price = parseFloat(formData.price);
+    if (Number.isNaN(price) || price <= 0) {
+      return 'Discounted price must be greater than 0.';
+    }
+
+    if (formData.originalPrice !== '' && formData.originalPrice !== null) {
+      const origPrice = parseFloat(formData.originalPrice);
+      if (Number.isNaN(origPrice) || origPrice <= price) {
+        return 'Original price must be greater than the discounted price.';
+      }
+    }
+
+    if (formData.discountPercentage !== '' && formData.discountPercentage !== null) {
+      const discount = parseInt(formData.discountPercentage, 10);
+      if (Number.isNaN(discount) || discount < 0 || discount > 100) {
+        return 'Discount percentage must be between 0 and 100.';
+      }
+    }
+
+    if (formData.weightGrams !== '' && formData.weightGrams !== null) {
+      const weight = Number(formData.weightGrams);
+      if (!Number.isInteger(weight) || weight <= 0) {
+        return 'Weight must be a positive whole number (in grams).';
+      }
+    }
+
+    if (!formData.description.trim() || formData.description.trim().length < 5) {
+      return 'Description must be at least 5 characters.';
+    }
+
+    if (photo) {
+      if (!ALLOWED_IMAGE_TYPES.includes(photo.type)) {
+        return 'Invalid image format. Please choose a JPG, PNG, WEBP, or GIF file.';
+      }
+      if (photo.size > MAX_PHOTO_BYTES) {
+        return 'Image is too large (max 2 MB). Please choose a smaller image.';
+      }
+    }
+
+    return null;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
+
+    const validationError = validateForm();
+    if (validationError) {
+      setError(validationError);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setLoading(true);
 
     try {
       const data = new FormData();
-      data.append('name', formData.name);
-      data.append('description', formData.description);
+      data.append('name', formData.name.trim());
+      data.append('description', formData.description.trim());
       data.append('price', formData.price);
       data.append('categoryId', formData.categoryId);
       if (formData.originalPrice) data.append('originalPrice', formData.originalPrice);
@@ -98,7 +178,8 @@ export default function PackageFormPage() {
 
       navigate('/packages');
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to save package.');
+      setError(err.response?.data?.error || err.response?.data?.detail || 'Failed to save package.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setLoading(false);
     }

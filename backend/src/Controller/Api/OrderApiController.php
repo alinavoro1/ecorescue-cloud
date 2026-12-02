@@ -12,16 +12,12 @@ use App\Repository\ConsumerRepository;
 use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\UserRepository;
+use App\Service\EcoMailer;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Mailer\MailerInterface;
-use Symfony\Component\Mailer\Messenger\SendEmailMessage;
-use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Stamp\DelayStamp;
-use Symfony\Component\Mime\Email;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
@@ -118,8 +114,7 @@ final class OrderApiController extends AbstractController
         PackageRepository $packageRepository,
         UserRepository $userRepository,
         EntityManagerInterface $entityManager,
-        MailerInterface $mailer,
-        MessageBusInterface $messageBus
+        EcoMailer $ecoMailer
     ): JsonResponse {
         $this->denyAccessUnlessGranted('ROLE_CONSUMER');
 
@@ -204,48 +199,25 @@ final class OrderApiController extends AbstractController
 
         $entityManager->flush();
 
-        // Send email to business
-        if ($businessUser && $businessUser->getEmail()) {
-            $limitTime = $order->getCreatedAt()->modify('+2 hours')->format('H:i');
-            $businessEmail = (new Email())
-                ->to($businessUser->getEmail())
-                ->subject('EcoRescue — Rezervare nouă primită')
-                ->html(sprintf('
-                    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f9fafb;border-radius:10px;">
-                        <h2 style="color:#065f46;margin-bottom:4px;">EcoRescue</h2>
-                        <p style="color:#6b7280;margin-top:0;font-size:13px;">Platformă de reducere a risipei alimentare</p>
-                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">
-                        <p>Bună ziua, <strong>%s</strong>,</p>
-                        <p>Ați primit o rezervare nouă pentru unul dintre pachetele dvs.!</p>
-                        <table style="width:100%%;border-collapse:collapse;margin:16px 0;">
-                            <tr><td style="padding:8px 0;color:#6b7280;width:40%%;">ID Comandă:</td><td style="padding:8px 0;font-weight:bold;">#%d</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Pachet:</td><td style="padding:8px 0;font-weight:bold;">%s</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Preț:</td><td style="padding:8px 0;font-weight:bold;">%s lei</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Client:</td><td style="padding:8px 0;">%s</td></tr>
-                        </table>
-                        <p style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">
-                            Clientul are la dispoziție până la ora <strong>%s</strong> pentru a ridica pachetul.
-                        </p>
-                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">
-                        <p style="font-size:12px;color:#9ca3af;">EcoRescue — Împreună reducem risipa alimentară.</p>
-                    </div>
-                ',
-                $business->getName(),
-                $order->getId(),
-                $package->getName(),
-                number_format($package->getPrice(), 2, '.', ','),
-                $consumer->getFirstName() . ' ' . $consumer->getLastName(),
+        // Send confirmation email to consumer
+        if ($clientUser && $clientUser->getEmail()) {
+            $ecoMailer->sendOrderCreatedConsumerEmail(
+                $clientUser->getEmail(),
+                $consumer->getFirstName() ?? 'Client',
+                $order,
                 $limitTime
-            ));
+            );
+        }
 
-            try {
-                $messageBus->dispatch(new SendEmailMessage($businessEmail), [new DelayStamp(2000)]);
-            } catch (\Throwable) {
-                // If message bus queue is synchronous or mailer is local, fallback
-                try {
-                    $mailer->send($businessEmail);
-                } catch (\Throwable) {}
-            }
+        // Send notification email to business
+        if ($businessUser && $businessUser->getEmail()) {
+            $ecoMailer->sendOrderCreatedBusinessEmail(
+                $businessUser->getEmail(),
+                $business?->getName() ?? 'Magazin',
+                trim(($consumer->getFirstName() ?? '') . ' ' . ($consumer->getLastName() ?? '')),
+                $order,
+                $limitTime
+            );
         }
 
         return new JsonResponse($this->serializeOrder($order), Response::HTTP_CREATED);
@@ -256,7 +228,8 @@ final class OrderApiController extends AbstractController
         int $id,
         OrderRepository $orderRepository,
         UserRepository $userRepository,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        EcoMailer $ecoMailer
     ): JsonResponse {
         $order = $orderRepository->find($id);
         if (!$order) {
@@ -320,8 +293,37 @@ final class OrderApiController extends AbstractController
             $entityManager->persist($notifBiz);
         }
 
+        $orderId = $order->getId();
+        $packageName = $package?->getName() ?? 'Pachet';
+        $storeName = $business?->getName() ?? 'Magazin';
+        $consumerFirstName = $order->getConsumer()?->getFirstName() ?? 'Client';
+
         $entityManager->remove($order);
         $entityManager->flush();
+
+        // Email to consumer
+        if ($clientUser && $clientUser->getEmail()) {
+            $ecoMailer->sendOrderCancelledEmail(
+                $clientUser->getEmail(),
+                $consumerFirstName,
+                $orderId,
+                $packageName,
+                $storeName,
+                false
+            );
+        }
+
+        // Email to business (if cancelled by consumer or admin)
+        if ($businessUser && $businessUser->getEmail() && (!$user || $user->getId() !== $businessUser->getId())) {
+            $ecoMailer->sendOrderCancelledEmail(
+                $businessUser->getEmail(),
+                $storeName,
+                $orderId,
+                $packageName,
+                $storeName,
+                true
+            );
+        }
 
         return new JsonResponse(['message' => 'Order cancelled successfully']);
     }
@@ -331,7 +333,7 @@ final class OrderApiController extends AbstractController
         int $id,
         OrderRepository $orderRepository,
         EntityManagerInterface $entityManager,
-        MailerInterface $mailer
+        EcoMailer $ecoMailer
     ): JsonResponse {
         $order = $orderRepository->find($id);
         if (!$order) {
@@ -345,6 +347,10 @@ final class OrderApiController extends AbstractController
 
         if (!$isAdmin && !$isBusinessOwner) {
             return new JsonResponse(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($order->isFulfilled()) {
+            return new JsonResponse(['error' => 'Order is already fulfilled'], Response::HTTP_CONFLICT);
         }
 
         $package = $order->getPackage();
@@ -379,42 +385,12 @@ final class OrderApiController extends AbstractController
         $entityManager->flush();
 
         // Send confirmation email to customer
-        $consumerUser = $order->getConsumer()?->getUser();
         if ($consumerUser && $consumerUser->getEmail()) {
-            $email = (new Email())
-                ->to($consumerUser->getEmail())
-                ->subject('EcoRescue — Comandă finalizată cu succes!')
-                ->html(sprintf('
-                    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f9fafb;border-radius:10px;">
-                        <h2 style="color:#065f46;margin-bottom:4px;">EcoRescue</h2>
-                        <p style="color:#6b7280;margin-top:0;font-size:13px;">Platformă de reducere a risipei alimentare</p>
-                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">
-                        <p>Bună ziua, <strong>%s</strong>,</p>
-                        <p>Comanda ta a fost finalizată cu succes. Mulțumim că ai ridicat pachetul și ai contribuit la reducerea risipei alimentare!</p>
-                        <table style="width:100%%;border-collapse:collapse;margin:16px 0;">
-                            <tr><td style="padding:8px 0;color:#6b7280;width:40%%;">ID Comandă:</td><td style="padding:8px 0;font-weight:bold;">#%d</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Pachet:</td><td style="padding:8px 0;font-weight:bold;">%s</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Preț plătit:</td><td style="padding:8px 0;font-weight:bold;">%s lei</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Magazin:</td><td style="padding:8px 0;">%s</td></tr>
-                            <tr><td style="padding:8px 0;color:#6b7280;">Finalizat la:</td><td style="padding:8px 0;">%s</td></tr>
-                        </table>
-                        <div style="background:#ecfdf5;border-left:4px solid #10b981;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">
-                            Fiecare pachet salvat înseamnă mai puțin CO₂ și mai puțin mâncare aruncată. Continuă să faci diferența!
-                        </div>
-                        <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;">
-                        <p style="font-size:12px;color:#9ca3af;">EcoRescue — Împreună reducem risipa alimentară.</p>
-                    </div>
-                ',
-                $order->getConsumer()->getFirstName(),
-                $order->getId(),
-                $package->getName(),
-                number_format($package->getPrice(), 2, '.', ','),
-                $package->getBusiness()->getName(),
-                $order->getFulfilledAt()->format('d.m.Y H:i')
-                ));
-            try {
-                $mailer->send($email);
-            } catch (\Throwable) {}
+            $ecoMailer->sendOrderFulfilledEmail(
+                $consumerUser->getEmail(),
+                $order->getConsumer()?->getFirstName() ?? 'Client',
+                $order
+            );
         }
 
         return new JsonResponse($this->serializeOrder($order));

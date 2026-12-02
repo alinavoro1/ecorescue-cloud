@@ -1,17 +1,26 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import NotificationCenter from './NotificationCenter';
 
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, isBusiness, isConsumer, logout } = useAuth();
+  const { showConfirm } = useDialog();
   const navigate = useNavigate();
 
   const handleLogout = async (e) => {
     e.preventDefault();
-    if (window.confirm('Sigur doriți să vă deconectați?')) {
-      await logout();
-      navigate('/login');
+    const confirmed = await showConfirm({
+      title: 'Deconectare',
+      message: 'Sigur doriți să vă deconectați?',
+      confirmText: 'Deconectare',
+      cancelText: 'Rămân conectat',
+      variant: 'warning',
+    });
+    if (confirmed) {
+      logout();
+      navigate('/login', { replace: true });
     }
   };
 

@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { API_BASE_URL } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 
 export default function PackagesPage() {
   const { user, isAuthenticated, isBusiness, isConsumer, isAdmin } = useAuth();
+  const { showConfirm, showAlert } = useDialog();
   const navigate = useNavigate();
 
   const [data, setData] = useState({ packages: [], favoritePackages: [], available: [], ongoing: [], expired: [] });
@@ -194,7 +196,7 @@ export default function PackagesPage() {
       notify('success', 'Preferințele au fost actualizate! Se afișează doar produsele selectate.');
       fetchPackages();
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update preferences');
+      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update preferences' });
     }
   };
 
@@ -237,7 +239,13 @@ export default function PackagesPage() {
       navigate('/login');
       return;
     }
-    if (!window.confirm('Confirm order for this package?')) return;
+    const confirmed = await showConfirm({
+      title: 'Confirmare rezervare',
+      message: 'Confirmați rezervarea acestui pachet?',
+      confirmText: 'Rezervă pachetul',
+      variant: 'primary',
+    });
+    if (!confirmed) return;
 
     try {
       await api.post('/api/orders', { packageId: pkgId });
@@ -249,7 +257,13 @@ export default function PackagesPage() {
   };
 
   const handleDelete = async (pkgId) => {
-    if (!window.confirm('Delete this package?')) return;
+    const confirmed = await showConfirm({
+      title: 'Ștergere pachet',
+      message: 'Sigur doriți să ștergeți acest pachet?',
+      confirmText: 'Șterge',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
     try {
       await api.delete(`/api/packages/${pkgId}`);
       notify('success', 'Package deleted successfully.');
