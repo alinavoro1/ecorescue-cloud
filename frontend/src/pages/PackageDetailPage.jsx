@@ -1,0 +1,261 @@
+import React, { useState, useEffect } from 'react';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import api, { API_BASE_URL } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+
+export default function PackageDetailPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, isAuthenticated, isBusiness, isConsumer, isAdmin } = useAuth();
+
+  const [pkg, setPkg] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [isFavorite, setIsFavorite] = useState(false);
+
+  const fetchPackage = async () => {
+    setLoading(true);
+    try {
+      const res = await api.get(`/api/packages/${id}`);
+      setPkg(res.data);
+      if (res.data.isFavoriteBusiness) {
+        setIsFavorite(true);
+      }
+    } catch (err) {
+      setError(err.response?.data?.error || 'Package not found');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPackage();
+  }, [id]);
+
+  const handleOrder = async () => {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    if (!window.confirm('Confirm order for this package?')) return;
+
+    try {
+      await api.post('/api/orders', { packageId: pkg.id });
+      navigate('/orders');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to place order.');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this package?')) return;
+    try {
+      await api.delete(`/api/packages/${id}`);
+      navigate('/packages');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to delete package.');
+    }
+  };
+
+  const handleToggleFavorite = async () => {
+    if (!pkg?.business?.id) return;
+    try {
+      await api.post(`/api/consumers/favorite/${pkg.business.id}`);
+      setIsFavorite(!isFavorite);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: '50px' }}>
+        <div className="spinner-border text-success" role="status"></div>
+      </div>
+    );
+  }
+
+  if (error || !pkg) {
+    return <div className="alert alert-danger">{error || 'Package not found'}</div>;
+  }
+
+  const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
+  const isOwner = isBusiness && user?.business?.id === pkg.business?.id;
+
+  const formatDate = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    return d.toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  return (
+    <div>
+      <div className="eco-page-header">
+        <h1>{pkg.name}</h1>
+        <Link to="/packages" className="eco-btn eco-btn-ghost">
+          ← Back to Packages
+        </Link>
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '28px',
+          maxWidth: '1000px',
+        }}
+        className="eco-package-detail-grid"
+      >
+        <div>
+          {photoUrl ? (
+            <div
+              style={{
+                borderRadius: 'var(--radius-lg)',
+                overflow: 'hidden',
+                background: 'var(--bg)',
+                boxShadow: 'var(--shadow-sm)',
+                border: '1px solid var(--border)',
+              }}
+            >
+              <img src={photoUrl} alt={pkg.name} style={{ width: '100%', height: 'auto', display: 'block' }} />
+            </div>
+          ) : (
+            <div
+              style={{
+                borderRadius: 'var(--radius-lg)',
+                aspectRatio: '4/3',
+                background: 'linear-gradient(135deg, var(--primary-soft) 0%, var(--secondary-soft) 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px solid var(--border)',
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              <span style={{ fontSize: '4rem' }}>📦</span>
+            </div>
+          )}
+        </div>
+
+        <div className="eco-detail-card" style={{ maxWidth: 'none' }}>
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Price</span>
+            <span
+              className="eco-detail-value"
+              style={{
+                fontSize: '1.25rem',
+                color: 'var(--primary)',
+                fontWeight: 700,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
+              {pkg.discountPercentage ? (
+                <>
+                  <span style={{ color: '#ef4444' }}>{Number(pkg.price).toFixed(2)} lei</span>
+                  <span style={{ textDecoration: 'line-through', color: 'var(--text-muted)', fontSize: '14px' }}>
+                    {Number(pkg.originalPrice).toFixed(2)} lei
+                  </span>
+                  <span
+                    className="badge"
+                    style={{
+                      background: '#fef2f2',
+                      color: '#ef4444',
+                      border: '1px solid #fecaca',
+                      fontSize: '11px',
+                      padding: '2px 6px',
+                    }}
+                  >
+                    -{pkg.discountPercentage}% Happy Hour
+                  </span>
+                </>
+              ) : (
+                <>{Number(pkg.price).toFixed(2)} lei</>
+              )}
+            </span>
+          </div>
+
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Description</span>
+            <span className="eco-detail-value">{pkg.description}</span>
+          </div>
+
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Category</span>
+            <span className="eco-detail-value">
+              <span className="badge badge-amber">{pkg.category?.name}</span>
+            </span>
+          </div>
+
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Business</span>
+            <span className="eco-detail-value" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <span>
+                {isAdmin ? (
+                  <Link to={`/businesses/${pkg.business?.id}`} style={{ color: 'var(--primary)', fontWeight: 600, textDecoration: 'none' }}>
+                    {pkg.business?.name}
+                  </Link>
+                ) : (
+                  pkg.business?.name
+                )}
+              </span>
+
+              {isConsumer && (
+                <button
+                  type="button"
+                  onClick={handleToggleFavorite}
+                  className={`eco-btn ${isFavorite ? 'eco-btn-danger' : 'eco-btn-ghost'}`}
+                  style={{
+                    padding: '6px 12px',
+                    fontSize: '13px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    border: `1px solid ${isFavorite ? '#ef4444' : 'var(--border)'}`,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <i className={`bi ${isFavorite ? 'bi-heart-fill' : 'bi-heart'}`} style={{ color: isFavorite ? '#fff' : '#ef4444' }}></i>
+                  {isFavorite ? 'Favorite Business' : 'Add to Favorites'}
+                </button>
+              )}
+            </span>
+          </div>
+
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Created</span>
+            <span className="eco-detail-value">{formatDate(pkg.createdAt)}</span>
+          </div>
+
+          <div className="eco-detail-actions">
+            {isConsumer && !pkg.isOrdered && (
+              <button
+                type="button"
+                onClick={handleOrder}
+                className="eco-btn eco-btn-primary"
+              >
+                Order Now
+              </button>
+            )}
+
+            {isOwner && !pkg.isOrdered && (
+              <>
+                <Link to={`/packages/${pkg.id}/edit`} className="eco-btn eco-btn-ghost">
+                  Edit
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="eco-btn eco-btn-danger"
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

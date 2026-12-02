@@ -1,23 +1,15 @@
+backend/vendor/
+backend/var/
+backend/.env.local
+backend/.env.*.local
+backend/public/bundles/
 
-###> symfony/framework-bundle ###
-/.env.local
-/.env.local.php
-/.env.*.local
-/config/secrets/prod/prod.decrypt.private.php
-/public/bundles/
-/var/
-/vendor/
-###< symfony/framework-bundle ###
-.idea
-.env
-.env.dev
-.env.test
-###> phpunit/phpunit ###
-/phpunit.xml
-/.phpunit.cache/
-###< phpunit/phpunit ###
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/.env.*.local
 
-###> symfony/asset-mapper ###
-/public/assets/
-/assets/vendor/
-###< symfony/asset-mapper ###
+.idea/
+.vscode/
+.phpunit.cache/
+*.log
