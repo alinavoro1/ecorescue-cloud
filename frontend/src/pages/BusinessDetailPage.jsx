@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import api, { API_BASE_URL } from '../services/api';
+import api, { photoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 
@@ -351,7 +351,7 @@ export default function BusinessDetailPage() {
               <div key={pkg.id} className="eco-package-card">
                 {pkg.photo ? (
                   <div className="eco-package-image">
-                    <img src={pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`} alt={pkg.name} />
+                    <img src={photoUrl(pkg.photo)} alt={pkg.name} />
                   </div>
                 ) : (
                   <div className="eco-package-image-empty">

@@ -9,6 +9,7 @@ use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\PackageRepository;
 use App\Service\ReservationExpiryService;
+use App\Storage\PhotoStorageInterface;
 use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -22,6 +23,10 @@ use Symfony\Component\Routing\Attribute\Route;
 final class PackageApiController extends AbstractController
 {
     private const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
+    public function __construct(private readonly PhotoStorageInterface $photoStorage)
+    {
+    }
 
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(
@@ -103,6 +108,20 @@ final class PackageApiController extends AbstractController
             'packages' => array_map([$this, 'serializePackage'], $packages),
             'favoritePackages' => $favoritePackages,
         ]);
+    }
+
+    /**
+     * Cities that have partner businesses, with how many packages can be reserved there right now.
+     */
+    #[Route('/cities', name: 'cities', methods: ['GET'])]
+    public function cities(PackageRepository $packageRepository, BusinessRepository $businessRepository): JsonResponse
+    {
+        $counts = $packageRepository->countAvailableByCity();
+
+        return new JsonResponse(array_map(
+            fn (string $city) => ['city' => $city, 'availablePackages' => $counts[$city] ?? 0],
+            $businessRepository->findUniqueCities()
+        ));
     }
 
     #[Route('/{id}', name: 'show', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -218,8 +237,10 @@ final class PackageApiController extends AbstractController
             return new JsonResponse(['error' => 'Reserved or expired packages cannot be deleted.'], Response::HTTP_BAD_REQUEST);
         }
 
+        $photo = $package->getPhoto();
         $entityManager->remove($package);
         $entityManager->flush();
+        $this->photoStorage->delete($photo);
 
         return new JsonResponse(['message' => 'Package deleted successfully']);
     }
@@ -350,15 +371,10 @@ final class PackageApiController extends AbstractController
             );
         }
 
-        $uploadDir = $this->getParameter('kernel.project_dir') . '/public/uploads/packages';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
-        }
-
-        $extension = $photoFile->guessExtension() ?: $photoFile->getClientOriginalExtension() ?: 'jpg';
-        $newFilename = uniqid() . '.' . $extension;
-        $photoFile->move($uploadDir, $newFilename);
-        $package->setPhoto('/uploads/packages/' . $newFilename);
+        // A new photo replaces the old one
+        $previous = $package->getPhoto();
+        $package->setPhoto($this->photoStorage->store($photoFile, 'packages'));
+        $this->photoStorage->delete($previous);
 
         return null;
     }

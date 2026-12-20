@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import api, { API_BASE_URL } from '../services/api';
+import api, { photoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 
@@ -142,7 +142,7 @@ export default function OrderDetailPage() {
 
         {pkg?.photo && (
           <img
-            src={`${API_BASE_URL}${pkg.photo}`}
+            src={photoUrl(pkg.photo)}
             alt={pkg.name}
             style={{ width: '100%', maxHeight: '260px', objectFit: 'cover', borderRadius: '12px', marginBottom: '20px' }}
           />

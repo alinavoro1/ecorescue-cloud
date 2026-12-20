@@ -2,7 +2,7 @@
 
 namespace App\Service;
 
-use App\Entity\Order;
+use App\Message\ReservationEventMessage;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 
@@ -30,11 +30,8 @@ final class EcoMailer
         $this->sendHtml($to, 'Welcome to EcoRescue!', $body);
     }
 
-    public function sendOrderCreatedConsumerEmail(string $to, string $firstName, Order $order, string $limitTime): void
+    public function sendOrderCreatedConsumerEmail(string $to, ReservationEventMessage $event): void
     {
-        $package = $order->getPackage();
-        $business = $package?->getBusiness();
-
         $body = sprintf(
             '<p>Hello <strong>%s</strong>,</p>'
             . '<p>Your EcoRescue reservation has been confirmed!</p>'
@@ -47,21 +44,19 @@ final class EcoMailer
             . '<p style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">'
             . 'Please pick up the package by <strong>%s</strong>!'
             . '</p>',
-            htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8'),
-            $order->getId(),
-            htmlspecialchars($package?->getName() ?? 'Package', ENT_QUOTES, 'UTF-8'),
-            number_format((float) ($package?->getPrice() ?? 0), 2, '.', ','),
-            htmlspecialchars($business?->getName() ?? 'the store', ENT_QUOTES, 'UTF-8'),
-            htmlspecialchars($limitTime, ENT_QUOTES, 'UTF-8')
+            htmlspecialchars($event->customerFirstName, ENT_QUOTES, 'UTF-8'),
+            $event->orderId,
+            htmlspecialchars($event->packageName, ENT_QUOTES, 'UTF-8'),
+            number_format($event->price, 2, '.', ','),
+            htmlspecialchars($event->businessName, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars($event->pickupDeadline, ENT_QUOTES, 'UTF-8')
         );
 
         $this->sendHtml($to, 'EcoRescue — Reservation confirmed!', $body);
     }
 
-    public function sendOrderCreatedBusinessEmail(string $to, string $businessName, string $consumerName, Order $order, string $limitTime): void
+    public function sendOrderCreatedBusinessEmail(string $to, ReservationEventMessage $event): void
     {
-        $package = $order->getPackage();
-
         $body = sprintf(
             '<p>Hello <strong>%s</strong>,</p>'
             . '<p>You have received a new reservation for one of your packages!</p>'
@@ -74,12 +69,12 @@ final class EcoMailer
             . '<p style="background:#fef3c7;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">'
             . 'The customer has until <strong>%s</strong> to pick up the package.'
             . '</p>',
-            htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8'),
-            $order->getId(),
-            htmlspecialchars($package?->getName() ?? 'Package', ENT_QUOTES, 'UTF-8'),
-            number_format((float) ($package?->getPrice() ?? 0), 2, '.', ','),
-            htmlspecialchars($consumerName, ENT_QUOTES, 'UTF-8'),
-            htmlspecialchars($limitTime, ENT_QUOTES, 'UTF-8')
+            htmlspecialchars($event->businessName, ENT_QUOTES, 'UTF-8'),
+            $event->orderId,
+            htmlspecialchars($event->packageName, ENT_QUOTES, 'UTF-8'),
+            number_format($event->price, 2, '.', ','),
+            htmlspecialchars($event->customerFullName, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars($event->pickupDeadline, ENT_QUOTES, 'UTF-8')
         );
 
         $this->sendHtml($to, 'EcoRescue — New reservation received', $body);
@@ -115,10 +110,8 @@ final class EcoMailer
         $this->sendHtml($to, $subject, $body);
     }
 
-    public function sendOrderFulfilledEmail(string $to, string $firstName, Order $order): void
+    public function sendOrderFulfilledEmail(string $to, ReservationEventMessage $event): void
     {
-        $package = $order->getPackage();
-
         $body = sprintf(
             '<p>Hello <strong>%s</strong>,</p>'
             . '<p>Your order has been completed. Thank you for picking up the package and helping reduce food waste!</p>'
@@ -132,12 +125,12 @@ final class EcoMailer
             . '<div style="background:#ecfdf5;border-left:4px solid #10b981;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">'
             . 'Every rescued package means less CO₂ and less food thrown away. Keep making a difference!'
             . '</div>',
-            htmlspecialchars($firstName, ENT_QUOTES, 'UTF-8'),
-            $order->getId(),
-            htmlspecialchars($package?->getName() ?? 'Package', ENT_QUOTES, 'UTF-8'),
-            number_format((float) ($package?->getPrice() ?? 0), 2, '.', ','),
-            htmlspecialchars($package?->getBusiness()?->getName() ?? 'the store', ENT_QUOTES, 'UTF-8'),
-            $order->getFulfilledAt()?->format('d.m.Y H:i') ?? ''
+            htmlspecialchars($event->customerFirstName, ENT_QUOTES, 'UTF-8'),
+            $event->orderId,
+            htmlspecialchars($event->packageName, ENT_QUOTES, 'UTF-8'),
+            number_format($event->price, 2, '.', ','),
+            htmlspecialchars($event->businessName, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars($event->fulfilledAt ?? '', ENT_QUOTES, 'UTF-8')
         );
 
         $this->sendHtml($to, 'EcoRescue — Order completed!', $body);

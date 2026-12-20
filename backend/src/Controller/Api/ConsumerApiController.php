@@ -3,9 +3,9 @@
 namespace App\Controller\Api;
 
 use App\Entity\Consumer;
-use App\Entity\Notification;
 use App\Entity\Order;
 use App\Entity\SaleRecord;
+use App\Message\ReservationEventMessage;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
@@ -18,6 +18,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api', name: 'api_consumers_')]
@@ -162,7 +163,8 @@ final class ConsumerApiController extends AbstractController
         int $id,
         ConsumerRepository $consumerRepository,
         UserRepository $userRepository,
-        EntityManagerInterface $em
+        EntityManagerInterface $em,
+        MessageBusInterface $bus
     ): JsonResponse {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
 
@@ -171,6 +173,7 @@ final class ConsumerApiController extends AbstractController
             return new JsonResponse(['error' => 'Consumer not found'], Response::HTTP_NOT_FOUND);
         }
 
+        $events = [];
         foreach ($consumer->getOrders()->toArray() as $order) {
             if ($order->isFulfilled()) {
                 // Keep picked-up orders (the package must not become available again); only unlink the customer
@@ -182,23 +185,13 @@ final class ConsumerApiController extends AbstractController
             $package = $order->getPackage();
             $business = $package?->getBusiness();
             if ($package && $business) {
-                $em->persist(SaleRecord::fromOrder($order, 'cancelled'));
-
+                // The customer is being deleted, so the history row is not linked to them
+                $em->persist(SaleRecord::fromOrder($order, 'cancelled')->setConsumer(null));
                 $businessUser = $userRepository->findOneBy(['business' => $business]);
-                if ($businessUser) {
-                    $notification = new Notification();
-                    $notification->setUser($businessUser);
-                    $notification->setTitle('Reservation cancelled by an administrator ⚠️');
-                    $notification->setMessage(sprintf(
-                        'Reservation #%d for the package "%s" was cancelled because the customer account was deleted.',
-                        $order->getId(),
-                        $package->getName()
-                    ));
-                    $notification->setType('reservation_cancelled');
-                    $notification->setRelatedOrderId($order->getId());
-                    $em->persist($notification);
-                }
+                // (the customer account is deleted, so only the business gets notified)
+                $events[] = ReservationEventMessage::fromOrder($order, ReservationEventMessage::CANCELLED, $businessUser?->getId(), ReservationEventMessage::BY_ACCOUNT_DELETION);
             }
+            $package?->releaseOrder();
             $em->remove($order);
         }
 
@@ -208,6 +201,10 @@ final class ConsumerApiController extends AbstractController
         }
         $em->remove($consumer);
         $em->flush();
+
+        foreach ($events as $event) {
+            $bus->dispatch($event);
+        }
 
         return new JsonResponse(['message' => 'Consumer deleted successfully']);
     }

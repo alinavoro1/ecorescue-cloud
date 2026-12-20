@@ -21,3 +21,6 @@ services:
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+    # Package photos: local disk for now; in Azure switch this to a Blob Storage implementation
+    App\Storage\PhotoStorageInterface: '@App\Storage\LocalPhotoStorage'

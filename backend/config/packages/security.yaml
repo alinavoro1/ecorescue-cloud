@@ -25,7 +25,9 @@ security:
     access_control:
         # API access control
         - { path: ^/api/auth/(login|register), roles: PUBLIC_ACCESS }
+        - { path: ^/api/health$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api/packages$, methods: [GET], roles: PUBLIC_ACCESS }
+        - { path: ^/api/packages/cities$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api/packages/\d+$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api/categories$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api/business-types$, methods: [GET], roles: PUBLIC_ACCESS }

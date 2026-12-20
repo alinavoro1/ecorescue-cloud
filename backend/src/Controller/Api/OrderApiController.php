@@ -3,7 +3,6 @@
 namespace App\Controller\Api;
 
 use App\Dto\OrderSearchFilter;
-use App\Entity\Notification;
 use App\Entity\Order;
 use App\Entity\SaleRecord;
 use App\Entity\User;
@@ -12,7 +11,7 @@ use App\Repository\ConsumerRepository;
 use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\UserRepository;
-use App\Service\EcoMailer;
+use App\Message\ReservationEventMessage;
 use App\Service\ReservationExpiryService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -20,8 +19,8 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 #[Route('/api/orders', name: 'api_orders_')]
 final class OrderApiController extends AbstractController
@@ -118,7 +117,7 @@ final class OrderApiController extends AbstractController
         PackageRepository $packageRepository,
         UserRepository $userRepository,
         EntityManagerInterface $entityManager,
-        EcoMailer $ecoMailer
+        MessageBusInterface $bus
     ): JsonResponse {
         $this->denyAccessUnlessGranted('ROLE_CONSUMER');
 
@@ -163,71 +162,9 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'This package has already been ordered'], Response::HTTP_CONFLICT);
         }
 
-        $business = $package->getBusiness();
-        $businessUser = $business ? $userRepository->findOneBy(['business' => $business]) : null;
-        $limitTime = $order->getCreatedAt()->modify('+2 hours')->format('H:i');
-
-        // 1. In-App Notification for Client
-        $clientUser = $consumer->getUser();
-        if ($clientUser) {
-            $notifClient = new Notification();
-            $notifClient->setUser($clientUser);
-            $notifClient->setTitle('Reservation confirmed! 🎉');
-            $notifClient->setMessage(sprintf(
-                'You have reserved the package "%s" from "%s" for %s lei. Pick it up by %s!',
-                $package->getName(),
-                $business ? $business->getName() : 'the store',
-                number_format($package->getPrice(), 2),
-                $limitTime
-            ));
-            $notifClient->setType('reservation_created');
-            $notifClient->setRelatedOrderId($order->getId());
-            $notifClient->setRelatedPackageId($package->getId());
-            $entityManager->persist($notifClient);
-        }
-
-        // 2. In-App Notification for Business
-        if ($businessUser) {
-            $notifBiz = new Notification();
-            $notifBiz->setUser($businessUser);
-            $notifBiz->setTitle('New reservation received! 📦');
-            $notifBiz->setMessage(sprintf(
-                'Customer %s %s reserved the package "%s" (Order #%d, %s lei). Pickup deadline: %s.',
-                $consumer->getFirstName(),
-                $consumer->getLastName(),
-                $package->getName(),
-                $order->getId(),
-                number_format($package->getPrice(), 2),
-                $limitTime
-            ));
-            $notifBiz->setType('business_new_order');
-            $notifBiz->setRelatedOrderId($order->getId());
-            $notifBiz->setRelatedPackageId($package->getId());
-            $entityManager->persist($notifBiz);
-        }
-
-        $entityManager->flush();
-
-        // Send confirmation email to consumer
-        if ($clientUser && $clientUser->getEmail()) {
-            $ecoMailer->sendOrderCreatedConsumerEmail(
-                $clientUser->getEmail(),
-                $consumer->getFirstName() ?? 'Customer',
-                $order,
-                $limitTime
-            );
-        }
-
-        // Send notification email to business
-        if ($businessUser && $businessUser->getEmail()) {
-            $ecoMailer->sendOrderCreatedBusinessEmail(
-                $businessUser->getEmail(),
-                $business?->getName() ?? 'the store',
-                trim(($consumer->getFirstName() ?? '') . ' ' . ($consumer->getLastName() ?? '')),
-                $order,
-                $limitTime
-            );
-        }
+        // Notifications and emails are handled asynchronously by the worker
+        $businessUser = $userRepository->findOneBy(['business' => $package->getBusiness()]);
+        $bus->dispatch(ReservationEventMessage::fromOrder($order, ReservationEventMessage::CREATED, $businessUser?->getId()));
 
         return new JsonResponse($this->serializeOrder($order), Response::HTTP_CREATED);
     }
@@ -238,7 +175,7 @@ final class OrderApiController extends AbstractController
         OrderRepository $orderRepository,
         UserRepository $userRepository,
         EntityManagerInterface $entityManager,
-        EcoMailer $ecoMailer
+        MessageBusInterface $bus
     ): JsonResponse {
         $order = $orderRepository->find($id);
         if (!$order) {
@@ -266,71 +203,20 @@ final class OrderApiController extends AbstractController
             $entityManager->persist(SaleRecord::fromOrder($order, 'cancelled'));
         }
 
-        // 1. Notification for Client
-        $clientUser = $order->getConsumer()?->getUser();
-        if ($clientUser) {
-            $notif = new Notification();
-            $notif->setUser($clientUser);
-            $notif->setTitle('Reservation cancelled ⚠️');
-            $notif->setMessage(sprintf(
-                'Your reservation for the package "%s" from "%s" has been cancelled.',
-                $package ? $package->getName() : 'Package',
-                $business ? $business->getName() : 'the store'
-            ));
-            $notif->setType('reservation_cancelled');
-            $notif->setRelatedOrderId($order->getId());
-            $entityManager->persist($notif);
-        }
-
-        // 2. Notification for Business (if cancelled by consumer or admin)
+        // Snapshot for the notifications before the order row is deleted
         $businessUser = $business ? $userRepository->findOneBy(['business' => $business]) : null;
-        if ($businessUser && (!$user || $user->getId() !== $businessUser->getId())) {
-            $notifBiz = new Notification();
-            $notifBiz->setUser($businessUser);
-            $notifBiz->setTitle($isAdmin && !$isConsumerOwner
-                ? 'Reservation cancelled by an administrator ⚠️'
-                : 'Reservation cancelled by the customer ⚠️');
-            $notifBiz->setMessage(sprintf(
-                'Reservation #%d for the package "%s" has been cancelled.',
-                $order->getId(),
-                $package ? $package->getName() : 'Package'
-            ));
-            $notifBiz->setType('reservation_cancelled');
-            $notifBiz->setRelatedOrderId($order->getId());
-            $entityManager->persist($notifBiz);
-        }
+        $cancelledBy = match (true) {
+            $isConsumerOwner => ReservationEventMessage::BY_CUSTOMER,
+            $isBusinessOwner => ReservationEventMessage::BY_BUSINESS,
+            default => ReservationEventMessage::BY_ADMIN,
+        };
+        $event = ReservationEventMessage::fromOrder($order, ReservationEventMessage::CANCELLED, $businessUser?->getId(), $cancelledBy);
 
-        $orderId = $order->getId();
-        $packageName = $package?->getName() ?? 'Package';
-        $storeName = $business?->getName() ?? 'the store';
-        $consumerFirstName = $order->getConsumer()?->getFirstName() ?? 'Customer';
-
+        $package?->releaseOrder();
         $entityManager->remove($order);
         $entityManager->flush();
 
-        // Email to consumer
-        if ($clientUser && $clientUser->getEmail()) {
-            $ecoMailer->sendOrderCancelledEmail(
-                $clientUser->getEmail(),
-                $consumerFirstName,
-                $orderId,
-                $packageName,
-                $storeName,
-                false
-            );
-        }
-
-        // Email to business (if cancelled by consumer or admin)
-        if ($businessUser && $businessUser->getEmail() && (!$user || $user->getId() !== $businessUser->getId())) {
-            $ecoMailer->sendOrderCancelledEmail(
-                $businessUser->getEmail(),
-                $storeName,
-                $orderId,
-                $packageName,
-                $storeName,
-                true
-            );
-        }
+        $bus->dispatch($event);
 
         return new JsonResponse(['message' => 'Order cancelled successfully']);
     }
@@ -340,7 +226,7 @@ final class OrderApiController extends AbstractController
         int $id,
         OrderRepository $orderRepository,
         EntityManagerInterface $entityManager,
-        EcoMailer $ecoMailer
+        MessageBusInterface $bus
     ): JsonResponse {
         $order = $orderRepository->find($id);
         if (!$order) {
@@ -366,36 +252,13 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'The pickup window for this order has expired.'], Response::HTTP_CONFLICT);
         }
 
-        $package = $order->getPackage();
         $order->setFulfilledAt(new \DateTimeImmutable());
         $entityManager->persist(SaleRecord::fromOrder($order, 'fulfilled'));
 
-        // In-App Notification for Client
-        $consumerUser = $order->getConsumer()?->getUser();
-        if ($consumerUser) {
-            $notif = new Notification();
-            $notif->setUser($consumerUser);
-            $notif->setTitle('Order completed! 🌿');
-            $notif->setMessage(sprintf(
-                'You picked up the package "%s" from "%s". Thank you for helping reduce food waste!',
-                $package->getName(),
-                $package->getBusiness()?->getName() ?? 'the store'
-            ));
-            $notif->setType('order_fulfilled');
-            $notif->setRelatedOrderId($order->getId());
-            $entityManager->persist($notif);
-        }
-
         $entityManager->flush();
 
-        // Send confirmation email to customer
-        if ($consumerUser && $consumerUser->getEmail()) {
-            $ecoMailer->sendOrderFulfilledEmail(
-                $consumerUser->getEmail(),
-                $order->getConsumer()?->getFirstName() ?? 'Customer',
-                $order
-            );
-        }
+        // The customer is notified asynchronously by the worker
+        $bus->dispatch(ReservationEventMessage::fromOrder($order, ReservationEventMessage::FULFILLED, null));
 
         return new JsonResponse($this->serializeOrder($order));
     }

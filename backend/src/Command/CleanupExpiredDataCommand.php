@@ -4,6 +4,7 @@ namespace App\Command;
 
 use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
+use App\Storage\PhotoStorageInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -22,7 +23,8 @@ class CleanupExpiredDataCommand extends Command
     public function __construct(
         private readonly OrderRepository $orderRepository,
         private readonly PackageRepository $packageRepository,
-        private readonly EntityManagerInterface $entityManager
+        private readonly EntityManagerInterface $entityManager,
+        private readonly PhotoStorageInterface $photoStorage,
     ) {
         parent::__construct();
     }
@@ -48,11 +50,17 @@ class CleanupExpiredDataCommand extends Command
             ->getQuery()
             ->getResult();
 
+        $photos = [];
         foreach ($oldPackages as $package) {
+            $photos[] = $package->getPhoto();
             $this->entityManager->remove($package);
         }
 
         $this->entityManager->flush();
+
+        foreach ($photos as $photo) {
+            $this->photoStorage->delete($photo);
+        }
 
         $io->success(sprintf('Deleted %d orders and %d packages older than 30 days.', count($oldOrders), count($oldPackages)));
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import api, { API_BASE_URL } from '../services/api';
+import api, { photoUrl as toPhotoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 
@@ -112,7 +112,7 @@ export default function PackageDetailPage() {
     return <div className="alert alert-danger">{error || 'Package not found'}</div>;
   }
 
-  const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
+  const photoUrl = toPhotoUrl(pkg.photo);
   const isOwner = isBusiness && user?.business?.id === pkg.business?.id;
   // Packages are available for 24 hours after being published
   const isExpired = pkg.createdAt ? now - new Date(pkg.createdAt).getTime() > 24 * 60 * 60 * 1000 : false;

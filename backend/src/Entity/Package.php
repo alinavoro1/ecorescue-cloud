@@ -170,6 +170,17 @@ class Package
         return $this;
     }
 
+    /**
+     * Detaches the order when it is cancelled/expired. Needed because the order is cascade-persisted
+     * from the package: without this, a later flush would insert the deleted order again.
+     */
+    public function releaseOrder(): static
+    {
+        $this->consumer_order = null;
+
+        return $this;
+    }
+
     public function getOriginalPrice(): ?float
     {
         return $this->originalPrice;

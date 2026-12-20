@@ -149,7 +149,7 @@ final class BusinessApiController extends AbstractController
             $user->setEmail($email);
             $user->setRoles(['ROLE_BUSINESS']);
             $user->setPassword($passwordHasher->hashPassword($user, $password));
-            $user->setBusiness($business);
+            $business->setUser($user); // keeps both sides of the relation in sync
             $entityManager->persist($user);
         }
 
@@ -202,7 +202,7 @@ final class BusinessApiController extends AbstractController
         $user->setEmail($email);
         $user->setRoles(['ROLE_BUSINESS']);
         $user->setPassword($passwordHasher->hashPassword($user, $password));
-        $user->setBusiness($business);
+        $business->setUser($user); // keeps both sides of the relation in sync
 
         $entityManager->persist($user);
         $entityManager->flush();

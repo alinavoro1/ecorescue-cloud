@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import api, { API_BASE_URL } from '../services/api';
+import api, { photoUrl as toPhotoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 import Pagination from '../components/Pagination';
@@ -14,19 +14,26 @@ export default function PackagesPage() {
   const [data, setData] = useState({ packages: [], favoritePackages: [], available: [], ongoing: [], expired: [] });
   const [categories, setCategories] = useState([]);
   const [cities, setCities] = useState([]);
+  // [{ city, availablePackages }] for the city picker
+  const [cityStats, setCityStats] = useState([]);
+  const [citiesLoaded, setCitiesLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Modals state
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showPrefModal, setShowPrefModal] = useState(false);
 
-  const [filters, setFilters] = useState({
+  // Customers and visitors first pick a city; businesses and admins see their packages directly
+  const isShopper = !isAdmin && !isBusiness;
+  const cityKey = `ecorescue_city_${user?.id ?? 'guest'}`;
+
+  const [filters, setFilters] = useState(() => ({
     name: '',
     category: '',
-    city: '',
+    city: isShopper ? localStorage.getItem(cityKey) || '' : '',
     minPrice: '',
     maxPrice: '',
-  });
+  }));
 
   // Staged filters inside modal (so Cancel discards changes)
   const [tempFilters, setTempFilters] = useState({
@@ -37,8 +44,29 @@ export default function PackagesPage() {
     maxPrice: '',
   });
 
+  const needsCity = isShopper && !filters.city;
+
+  // Remember the chosen city for the next visit (per account, or for the visitor)
+  const rememberCity = (city) => {
+    if (!isShopper) return;
+    if (city) localStorage.setItem(cityKey, city);
+    else localStorage.removeItem(cityKey);
+  };
+
+  const chooseCity = (city) => {
+    setLoading(true);
+    setFilters((prev) => ({ ...prev, city }));
+    rememberCity(city);
+  };
+
+  const changeCity = () => {
+    setFilters((prev) => ({ ...prev, city: '' }));
+    rememberCity('');
+  };
+
+  // For customers the city is always set, so it does not count as an extra filter
   const hasActiveFilters = Boolean(
-    filters.name || filters.category || filters.city || filters.minPrice || filters.maxPrice
+    filters.name || filters.category || (!isShopper && filters.city) || filters.minPrice || filters.maxPrice
   );
 
   const handleOpenFilterModal = () => {
@@ -114,13 +142,17 @@ export default function PackagesPage() {
   // Categories and cities for the filter form
   useEffect(() => {
     let ignore = false;
-    Promise.all([api.get('/api/categories'), api.get('/api/businesses/cities')])
+    Promise.all([api.get('/api/categories'), api.get('/api/packages/cities')])
       .then(([catRes, cityRes]) => {
         if (ignore) return;
         setCategories(catRes.data);
-        setCities(cityRes.data);
+        setCityStats(cityRes.data);
+        setCities(cityRes.data.map((c) => c.city));
       })
-      .catch((err) => console.error(err));
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setCitiesLoaded(true);
+      });
     return () => {
       ignore = true;
     };
@@ -130,6 +162,9 @@ export default function PackagesPage() {
 
   // Packages (the server also applies the customer's saved category preferences)
   useEffect(() => {
+    // Nothing to load until a customer has chosen a city
+    if (needsCity) return undefined;
+
     let ignore = false;
     const params = {};
     if (filters.name) params.name = filters.name;
@@ -149,7 +184,7 @@ export default function PackagesPage() {
     return () => {
       ignore = true;
     };
-  }, [filters, reloadKey, userId]);
+  }, [filters, reloadKey, userId, needsCity]);
 
   // Customers keep their preferred categories in the database: sync them (and the local copy)
   useEffect(() => {
@@ -174,13 +209,17 @@ export default function PackagesPage() {
   const handleApplyFilter = (e) => {
     e.preventDefault();
     const committed = { ...tempFilters };
+    // Customers always browse one city
+    if (isShopper && !committed.city) committed.city = filters.city;
     setLoading(true);
     setFilters(committed);
+    rememberCity(committed.city);
     setShowFilterModal(false);
   };
 
   const handleResetFilter = () => {
-    const cleared = { name: '', category: '', city: '', minPrice: '', maxPrice: '' };
+    // Reset the other filters but keep the customer's city
+    const cleared = { name: '', category: '', city: isShopper ? filters.city : '', minPrice: '', maxPrice: '' };
     setLoading(true);
     setFilters(cleared);
     setTempFilters(cleared);
@@ -303,7 +342,7 @@ export default function PackagesPage() {
   const packagesPage = usePagination(displayedPackages, 12);
 
   const renderPackageCard = (pkg, isExpired = false) => {
-    const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
+    const photoUrl = toPhotoUrl(pkg.photo);
     const canManage = isAdmin || (isBusiness && user?.business?.id === pkg.business?.id);
 
     return (
@@ -321,6 +360,11 @@ export default function PackagesPage() {
         <div className="eco-package-content">
           <div style={{ marginBottom: '6px' }}>
             <span className="badge badge-amber">{pkg.category?.name || 'General'}</span>
+            {isExpired && (
+              <span className="badge badge-green" style={{ marginLeft: '6px', ...(pkg.isFulfilled ? {} : { background: '#f1f5f9', color: '#64748b' }) }}>
+                {pkg.isFulfilled ? 'Picked up' : 'Expired'}
+              </span>
+            )}
           </div>
           <h3 className="eco-package-name" style={{ marginTop: 0 }}>{pkg.name}</h3>
           <p className="eco-package-description">{pkg.description}</p>
@@ -399,19 +443,74 @@ export default function PackagesPage() {
   return (
     <div>
       <div className="eco-page-header">
-        <h1>All Packages</h1>
+        <h1>
+          {isShopper && filters.city ? (
+            <>
+              <i className="bi bi-geo-alt-fill" style={{ color: 'var(--primary)', marginRight: '6px' }}></i>
+              Packages in {filters.city}
+            </>
+          ) : isShopper ? (
+            'Find Packages Near You'
+          ) : (
+            'All Packages'
+          )}
+        </h1>
         <div style={{ display: 'flex', gap: '8px' }}>
+          {isShopper && filters.city && (
+            <button type="button" onClick={changeCity} className="eco-btn eco-btn-ghost">
+              <i className="bi bi-arrow-left-right"></i> Change city
+            </button>
+          )}
           {isBusiness && (
             <Link to="/packages/new" className="eco-btn eco-btn-primary">
               + Add Package
             </Link>
           )}
-          <button onClick={fetchPackages} className="eco-btn eco-btn-primary">
-            Refresh
-          </button>
+          {!needsCity && (
+            <button onClick={fetchPackages} className="eco-btn eco-btn-primary">
+              Refresh
+            </button>
+          )}
         </div>
       </div>
 
+      {needsCity ? (
+        <div className="eco-card eco-city-picker">
+          <div className="eco-city-picker-icon">
+            <i className="bi bi-geo-alt-fill"></i>
+          </div>
+          <h2>Where are you looking for food?</h2>
+          <p>Choose your city to see the surprise packages you can reserve nearby.</p>
+          {!citiesLoaded ? (
+            <div style={{ padding: '20px' }}>
+              <div className="spinner-border text-success" role="status"></div>
+            </div>
+          ) : cityStats.length === 0 ? (
+            <div className="eco-empty">There are no partner businesses yet.</div>
+          ) : (
+            <div className="eco-city-grid">
+              {cityStats.map((c) => (
+                <button
+                  key={c.city}
+                  type="button"
+                  className="eco-city-option"
+                  onClick={() => chooseCity(c.city)}
+                >
+                  <span className="eco-city-name">
+                    <i className="bi bi-geo-alt"></i> {c.city}
+                  </span>
+                  <span className={`eco-city-count${c.availablePackages > 0 ? ' has-packages' : ''}`}>
+                    {c.availablePackages === 0
+                      ? 'No packages right now'
+                      : `${c.availablePackages} package${c.availablePackages === 1 ? '' : 's'} available`}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* Action Buttons: Filter Packages & Set Preferences */}
       <div style={{ marginBottom: '24px', display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
         <button
@@ -625,12 +724,12 @@ export default function PackagesPage() {
             )}
           </div>
 
-          {/* Expired Packages */}
+          {/* Past packages: picked up, or expired without being reserved */}
           <div>
             <div style={{ display: 'flex', alignContent: 'center', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
               <span style={{ width: '12px', height: '12px', borderRadius: '50%', background: '#94a3b8', display: 'inline-block' }}></span>
               <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700, color: 'var(--text)' }}>
-                Expired <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: '0.95rem' }}>({displayedExpired.length})</span>
+                Picked up &amp; expired <span style={{ color: 'var(--text-muted)', fontWeight: 400, fontSize: '0.95rem' }}>({displayedExpired.length})</span>
               </h2>
             </div>
             {displayedExpired.length > 0 ? (
@@ -642,7 +741,7 @@ export default function PackagesPage() {
               </>
             ) : (
               <div className="eco-empty" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
-                No expired packages.
+                No picked up or expired packages.
               </div>
             )}
           </div>
@@ -690,6 +789,9 @@ export default function PackagesPage() {
       )}
 
       {/* Filter Modal */}
+      </>
+      )}
+
       {showFilterModal && (
         <div
           style={{
@@ -801,7 +903,7 @@ export default function PackagesPage() {
                     className="eco-input"
                     style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
                   >
-                    <option value="">All Cities</option>
+                    {!isShopper && <option value="">All Cities</option>}
                     {cities.map((city) => (
                       <option key={city} value={city}>{city}</option>
                     ))}

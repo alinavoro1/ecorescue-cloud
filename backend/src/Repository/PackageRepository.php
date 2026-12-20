@@ -19,6 +19,32 @@ class PackageRepository extends ServiceEntityRepository
         parent::__construct($registry, Package::class);
     }
 
+    /**
+     * Number of packages that can still be reserved (not ordered, under 24h old), per business city.
+     *
+     * @return array<string, int>
+     */
+    public function countAvailableByCity(): array
+    {
+        $rows = $this->createQueryBuilder('p')
+            ->select('b.city AS city, COUNT(p.id) AS total')
+            ->join('p.business', 'b')
+            ->leftJoin('p.consumer_order', 'co')
+            ->where('co.id IS NULL')
+            ->andWhere('p.created_at >= :expiresAt')
+            ->setParameter('expiresAt', new \DateTimeImmutable('-24 hours'))
+            ->groupBy('b.city')
+            ->getQuery()
+            ->getArrayResult();
+
+        $counts = [];
+        foreach ($rows as $row) {
+            $counts[$row['city']] = (int) $row['total'];
+        }
+
+        return $counts;
+    }
+
     public function findByFilter(PackageSearchFilter $filter, ?Business $business = null, bool $excludeOrdered = false, ?Consumer $consumer = null): array
     {
         $qb = $this->createQueryBuilder('p')

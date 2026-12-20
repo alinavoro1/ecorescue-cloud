@@ -29,7 +29,8 @@ food, CO₂ and money they have saved.
 | ⏱️ **Pickup window** | A reservation is valid for 2 hours, then the package becomes available again |
 | 📦 **Package lifetime** | A package can be reserved for 24 hours after it is published |
 | 🌙 **Happy Hour** | Every day at 20:00 unreserved packages get 25% off; prices are restored at 22:00 |
-| 🔔 **Notifications** | In-app notifications and emails for reservations, cancellations and pickups |
+| 📍 **City first** | Customers and visitors first choose their city, then see only the packages available there |
+| 🔔 **Notifications** | In-app notifications and emails for reservations, cancellations and pickups, sent by a background worker |
 | 🌍 **Impact stats** | Packages rescued, kg of food saved, CO₂ prevented, money saved — all from real pickups |
 
 ---
@@ -86,7 +87,7 @@ eco_meal/
 
 - **Authentication:** stateless Bearer tokens (`Authorization: Bearer <token>`), one per device, valid for 30 days; roles `ROLE_CONSUMER`, `ROLE_BUSINESS`, `ROLE_ADMIN`
 - **Database:** MariaDB / MySQL with Doctrine migrations
-- **Background jobs:** Symfony Scheduler (Happy Hour and nightly cleanup)
+- **Background jobs:** Symfony Messenger queue (notifications, emails) and Symfony Scheduler (reservation expiry, Happy Hour, nightly cleanup)
 - **Emails:** Symfony Mailer (any SMTP server, e.g. Gmail with an app password)
 
 ---
@@ -143,14 +144,18 @@ Open the URL Vite prints (usually http://localhost:5173).
 The frontend talks to `http://127.0.0.1:8000` by default; to use another API address, set
 `VITE_API_URL` in `frontend/.env.local`.
 
-### 3. Scheduled tasks (optional)
+### 3. Background worker
 
-Reservation expiry, Happy Hour and the nightly cleanup run through Symfony Scheduler:
+Notifications and emails are put on a queue and sent by a worker; the same worker runs
+the scheduled tasks (reservation expiry, Happy Hour, nightly cleanup). Keep it running next to the API:
 
 ```bash
 cd backend
-php bin/console messenger:consume scheduler_default
+php bin/console messenger:consume async scheduler_default
 ```
+
+> Without the worker the app still works, but notifications and emails wait in the queue
+> (the `messenger_messages` table) until it starts.
 
 | Time | Command | What it does |
 |---|---|---|
@@ -188,6 +193,7 @@ After loading the fixtures, every demo account uses the password **`password123`
 - When a package has no weight set, the impact stats estimate **1.2 kg** for it.
 - Each login creates its own session, so logging in on another device does not log you out. Logging out ends only the current session; changing the password ends all the others.
 - Deleting a customer cancels their active reservations; their picked-up orders stay in the history without the customer's name.
+- Customers and visitors browse **one city at a time**; the chosen city is remembered on the device. Businesses and administrators see all their packages directly.
 
 ---
 
@@ -195,13 +201,20 @@ After loading the fixtures, every demo account uses the password **`password123`
 
 ```
 backend/src/
-├── Command/         Scheduled commands (Happy Hour, cleanup)
-├── Controller/Api/  REST endpoints (auth, packages, orders, businesses, consumers, impact, ...)
+├── Command/         Scheduled commands (reservation expiry, Happy Hour, cleanup)
+├── Controller/Api/  REST endpoints (auth, packages, orders, businesses, consumers, impact, health, ...)
 ├── Entity/          Doctrine entities (User, Business, Consumer, Package, Order, SaleRecord, ...)
+├── Message/         Queue messages (ReservationEventMessage)
+├── MessageHandler/  Worker side: creates notifications and sends emails
 ├── Repository/      Database queries
 ├── Security/        API token authenticator
 ├── Service/         EcoMailer (HTML emails), ReservationExpiryService
+├── Storage/         Package photo storage (local disk now, Azure Blob Storage later)
 └── Util/            InputValidator (shared validation rules)
+
+backend/tests/
+├── Api/             End-to-end API tests (auth, roles, packages, reservations, impact)
+└── Unit/            Unit tests
 
 frontend/src/
 ├── components/      Navbar, NotificationCenter, Pagination
@@ -217,6 +230,7 @@ frontend/src/
 
 ```bash
 # Backend
+php vendor/bin/phpunit                     # automated tests (use their own database, eco_meal_test)
 php bin/console doctrine:schema:validate   # check the entities against the database
 php bin/console debug:router               # list the API routes
 
@@ -224,6 +238,24 @@ php bin/console debug:router               # list the API routes
 npm run build                              # production build into frontend/dist
 npm run lint                               # oxlint
 ```
+
+---
+
+## ☁️ Azure deployment (planned)
+
+The code is prepared for the Azure architecture in the project one-pager:
+
+| Part | Azure service | What is already in place |
+|---|---|---|
+| React app | **Static Web Apps** | `frontend/public/staticwebapp.config.json` (SPA routing); set `VITE_API_URL` to the API URL at build time |
+| Symfony API | **App Service** (Linux, PHP) | `GET /api/health` for the health check; `TRUSTED_PROXIES=PRIVATE_SUBNETS` for the load balancer; logs go to stderr as JSON (collected by Azure Monitor) |
+| Database | **Azure Database for MySQL Flexible Server** | Doctrine migrations; encrypted connection in prod through `MYSQL_SSL_CA`; set `serverVersion=8.0` in `DATABASE_URL` |
+| Notifications | **Service Bus** + worker | Notifications/emails already go through a Messenger queue processed by a separate worker; switching to Service Bus means changing `MESSENGER_TRANSPORT_DSN` and adding a Service Bus transport package |
+| Secrets | **Key Vault** + Managed Identity | All secrets are environment variables (`DATABASE_URL`, `MAILER_DSN`, `APP_SECRET`), so App Service can read them as Key Vault references |
+| Photos | **Blob Storage** | Photos go through `PhotoStorageInterface`; add a Blob implementation and switch the alias in `config/services.yaml`. The frontend already accepts absolute photo URLs |
+| Monitoring | **Azure Monitor / Application Insights** | Health endpoint and structured logs |
+
+Also set `CORS_ALLOW_ORIGIN` to the Static Web App address.
 
 <div align="center">
 

@@ -35,6 +35,10 @@ when@test:
 
 when@prod:
     doctrine:
+        dbal:
+            # Azure Database for MySQL Flexible Server only accepts encrypted connections
+            options:
+                !php/const PDO::MYSQL_ATTR_SSL_CA: '%env(MYSQL_SSL_CA)%'
         orm:
             auto_generate_proxy_classes: false
             proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
