@@ -84,7 +84,7 @@ eco_meal/
 └── frontend/   React 19 + Vite single-page app (React Router, Axios)
 ```
 
-- **Authentication:** stateless Bearer token (`Authorization: Bearer <token>`), roles `ROLE_CONSUMER`, `ROLE_BUSINESS`, `ROLE_ADMIN`
+- **Authentication:** stateless Bearer tokens (`Authorization: Bearer <token>`), one per device, valid for 30 days; roles `ROLE_CONSUMER`, `ROLE_BUSINESS`, `ROLE_ADMIN`
 - **Database:** MariaDB / MySQL with Doctrine migrations
 - **Background jobs:** Symfony Scheduler (Happy Hour and nightly cleanup)
 - **Emails:** Symfony Mailer (any SMTP server, e.g. Gmail with an app password)
@@ -145,7 +145,7 @@ The frontend talks to `http://127.0.0.1:8000` by default; to use another API add
 
 ### 3. Scheduled tasks (optional)
 
-Happy Hour and the nightly cleanup run through Symfony Scheduler:
+Reservation expiry, Happy Hour and the nightly cleanup run through Symfony Scheduler:
 
 ```bash
 cd backend
@@ -154,6 +154,7 @@ php bin/console messenger:consume scheduler_default
 
 | Time | Command | What it does |
 |---|---|---|
+| every 5 min | `app:orders:expire-reservations` | Cancels reservations not picked up within 2 hours and notifies the customer and the business |
 | 20:00 | `app:packages:add-discount` | 25% off active, unreserved packages |
 | 22:00 | `app:packages:remove-discount` | Restores the price of Happy Hour packages that were not reserved |
 | 03:00 | `app:cleanup:expired-data` | Deletes orders and packages older than 30 days |
@@ -180,11 +181,13 @@ After loading the fixtures, every demo account uses the password **`password123`
 
 - A package can be reserved by **one** customer only; if two customers reserve it at the same moment, the second one gets an error.
 - Packages that are reserved, picked up or older than 24 hours **cannot be edited or deleted**.
-- A reservation that is not picked up within **2 hours** expires and the package becomes available again (while it is under 24 hours old).
+- A reservation that is not picked up within **2 hours** expires: the customer and the business are notified and the package becomes available again (while it is under 24 hours old).
 - A picked-up order **cannot be cancelled**, and an expired reservation cannot be marked as picked up.
 - Categories and business types that are still in use **cannot be deleted**.
 - Every pickup and cancellation is stored in the **sale history**, which feeds the statistics and impact pages; each pickup is counted once.
 - When a package has no weight set, the impact stats estimate **1.2 kg** for it.
+- Each login creates its own session, so logging in on another device does not log you out. Logging out ends only the current session; changing the password ends all the others.
+- Deleting a customer cancels their active reservations; their picked-up orders stay in the history without the customer's name.
 
 ---
 
@@ -197,12 +200,13 @@ backend/src/
 ├── Entity/          Doctrine entities (User, Business, Consumer, Package, Order, SaleRecord, ...)
 ├── Repository/      Database queries
 ├── Security/        API token authenticator
-├── Service/         EcoMailer (HTML emails)
+├── Service/         EcoMailer (HTML emails), ReservationExpiryService
 └── Util/            InputValidator (shared validation rules)
 
 frontend/src/
-├── components/      Navbar, NotificationCenter
-├── context/         AuthContext, DialogContext
+├── components/      Navbar, NotificationCenter, Pagination
+├── context/         Auth and dialog providers, useAuth / useDialog hooks
+├── hooks/           usePagination
 ├── pages/           One file per screen
 └── services/        Axios API client
 ```

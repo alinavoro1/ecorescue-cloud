@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-import { useDialog } from '../context/DialogContext';
+import { useDialog } from '../context/useDialog';
 
 export default function CategoriesPage() {
   const { showConfirm, showAlert } = useDialog();
@@ -12,17 +12,24 @@ export default function CategoriesPage() {
   const [editName, setEditName] = useState('');
   const [viewingCategory, setViewingCategory] = useState(null);
 
-  const fetchCategories = () => {
-    setLoading(true);
-    api.get('/api/categories')
-      .then((res) => setCategories(res.data))
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
-  };
+  // Bumped after create/update/delete to load the list again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchCategories();
-  }, []);
+    let ignore = false;
+    api.get('/api/categories')
+      .then((res) => {
+        if (!ignore) setCategories(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -31,7 +38,7 @@ export default function CategoriesPage() {
       await api.post('/api/categories', { name });
       setName('');
       setShowCreate(false);
-      fetchCategories();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to create category' });
     }
@@ -44,7 +51,7 @@ export default function CategoriesPage() {
       await api.put(`/api/categories/${editingCategory.id}`, { name: editName });
       setEditingCategory(null);
       setEditName('');
-      fetchCategories();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update category' });
     }
@@ -61,7 +68,7 @@ export default function CategoriesPage() {
     try {
       await api.delete(`/api/categories/${id}`);
       if (viewingCategory?.id === id) setViewingCategory(null);
-      fetchCategories();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete category' });
     }

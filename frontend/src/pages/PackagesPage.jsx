@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { API_BASE_URL } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
+import Pagination from '../components/Pagination';
+import usePagination from '../hooks/usePagination';
 
 export default function PackagesPage() {
   const { user, isAuthenticated, isBusiness, isConsumer, isAdmin } = useAuth();
@@ -51,8 +53,15 @@ export default function PackagesPage() {
   // Helper to scope preferences per account so they never leak between users or guest sessions
   const getPrefKey = (u) => (u?.id ? `ecorescue_prefs_user_${u.id}` : 'ecorescue_prefs_guest');
 
-  // Load preferences scoped to the active user (or guest)
-  const [preferredCats, setPreferredCats] = useState([]);
+  // Preferences scoped to the active user (or guest); customers are synced from the DB below
+  const [preferredCats, setPreferredCats] = useState(() => {
+    try {
+      const stored = localStorage.getItem(getPrefKey(user));
+      return stored ? JSON.parse(stored).map(Number) : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Staged preferences inside modal (so Cancel discards changes)
   const [modalSelectedCats, setModalSelectedCats] = useState([]);
@@ -98,87 +107,85 @@ export default function PackagesPage() {
     }
   };
 
-  const fetchFiltersData = async () => {
-    try {
-      const [catRes, cityRes] = await Promise.all([
-        api.get('/api/categories'),
-        api.get('/api/businesses/cities'),
-      ]);
-      setCategories(catRes.data);
-      setCities(cityRes.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  // Bumped after an order, a deletion or a preference change to load the packages again
+  const [reloadKey, setReloadKey] = useState(0);
+  const fetchPackages = () => setReloadKey((k) => k + 1);
 
-  const fetchPackages = async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      if (filters.name) params.name = filters.name;
-      if (filters.category) params.category = filters.category;
-      if (filters.city) params.city = filters.city;
-      if (filters.minPrice) params.minPrice = filters.minPrice;
-      if (filters.maxPrice) params.maxPrice = filters.maxPrice;
+  // Categories and cities for the filter form
+  useEffect(() => {
+    let ignore = false;
+    Promise.all([api.get('/api/categories'), api.get('/api/businesses/cities')])
+      .then(([catRes, cityRes]) => {
+        if (ignore) return;
+        setCategories(catRes.data);
+        setCities(cityRes.data);
+      })
+      .catch((err) => console.error(err));
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
-      const res = await api.get('/api/packages', { params });
-      setData(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const userId = user?.id;
 
-  const loadPreferencesForCurrentContext = async () => {
-    // Clean up any legacy unscoped preferences key
+  // Packages (the server also applies the customer's saved category preferences)
+  useEffect(() => {
+    let ignore = false;
+    const params = {};
+    if (filters.name) params.name = filters.name;
+    if (filters.category) params.category = filters.category;
+    if (filters.city) params.city = filters.city;
+    if (filters.minPrice) params.minPrice = filters.minPrice;
+    if (filters.maxPrice) params.maxPrice = filters.maxPrice;
+
+    api.get('/api/packages', { params })
+      .then((res) => {
+        if (!ignore) setData(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [filters, reloadKey, userId]);
+
+  // Customers keep their preferred categories in the database: sync them (and the local copy)
+  useEffect(() => {
+    // Clean up a legacy, unscoped preferences key
     localStorage.removeItem('ecorescue_preferred_categories');
+    if (!isConsumer || !userId) return undefined;
 
-    if (isConsumer) {
-      try {
-        const res = await api.get('/api/consumer/profile');
+    let ignore = false;
+    api.get('/api/consumer/profile')
+      .then((res) => {
+        if (ignore) return;
         const dbCatIds = (res.data?.preferredCategories || []).map((c) => Number(c.id));
         setPreferredCats(dbCatIds);
-        localStorage.setItem(getPrefKey(user), JSON.stringify(dbCatIds));
-        return;
-      } catch (err) {
-        console.error('Failed to load consumer preferences from DB:', err);
-      }
-    }
-
-    // For non-consumer or guest, read solely from account-scoped storage
-    try {
-      const key = getPrefKey(user);
-      const stored = localStorage.getItem(key);
-      setPreferredCats(stored ? JSON.parse(stored).map(Number) : []);
-    } catch {
-      setPreferredCats([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchFiltersData();
-    fetchPackages();
-    loadPreferencesForCurrentContext();
-  }, [user?.id, isConsumer]);
+        localStorage.setItem(`ecorescue_prefs_user_${userId}`, JSON.stringify(dbCatIds));
+      })
+      .catch((err) => console.error('Failed to load consumer preferences from DB:', err));
+    return () => {
+      ignore = true;
+    };
+  }, [userId, isConsumer]);
 
   const handleApplyFilter = (e) => {
     e.preventDefault();
     const committed = { ...tempFilters };
+    setLoading(true);
     setFilters(committed);
     setShowFilterModal(false);
   };
 
   const handleResetFilter = () => {
     const cleared = { name: '', category: '', city: '', minPrice: '', maxPrice: '' };
+    setLoading(true);
     setFilters(cleared);
     setTempFilters(cleared);
     setShowFilterModal(false);
   };
-
-  useEffect(() => {
-    fetchPackages();
-  }, [filters]);
 
   const handleSavePreferences = async (e) => {
     e.preventDefault();
@@ -288,6 +295,12 @@ export default function PackagesPage() {
   const displayedOngoing = data.ongoing || [];
   const displayedExpired = data.expired || [];
   const displayedFavorites = filterByPreferences(data.favoritePackages || []);
+
+  const availablePage = usePagination(displayedAvailable, 12);
+  const ongoingPage = usePagination(displayedOngoing, 12);
+  const expiredPage = usePagination(displayedExpired, 12);
+  const favoritesPage = usePagination(displayedFavorites, 8);
+  const packagesPage = usePagination(displayedPackages, 12);
 
   const renderPackageCard = (pkg, isExpired = false) => {
     const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
@@ -577,9 +590,12 @@ export default function PackagesPage() {
               </h2>
             </div>
             {displayedAvailable.length > 0 ? (
+              <>
               <div className="eco-packages-grid">
-                {displayedAvailable.map((pkg) => renderPackageCard(pkg, false))}
+                {availablePage.pageItems.map((pkg) => renderPackageCard(pkg, false))}
               </div>
+              <Pagination page={availablePage.page} totalPages={availablePage.totalPages} totalItems={availablePage.totalItems} onPageChange={availablePage.setPage} />
+              </>
             ) : (
               <div className="eco-empty" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
                 No available packages matching your filters or preferences.
@@ -596,9 +612,12 @@ export default function PackagesPage() {
               </h2>
             </div>
             {displayedOngoing.length > 0 ? (
+              <>
               <div className="eco-packages-grid">
-                {displayedOngoing.map((pkg) => renderPackageCard(pkg, false))}
+                {ongoingPage.pageItems.map((pkg) => renderPackageCard(pkg, false))}
               </div>
+              <Pagination page={ongoingPage.page} totalPages={ongoingPage.totalPages} totalItems={ongoingPage.totalItems} onPageChange={ongoingPage.setPage} />
+              </>
             ) : (
               <div className="eco-empty" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
                 No ongoing packages.
@@ -615,9 +634,12 @@ export default function PackagesPage() {
               </h2>
             </div>
             {displayedExpired.length > 0 ? (
+              <>
               <div className="eco-packages-grid" style={{ opacity: 0.65 }}>
-                {displayedExpired.map((pkg) => renderPackageCard(pkg, true))}
+                {expiredPage.pageItems.map((pkg) => renderPackageCard(pkg, true))}
               </div>
+              <Pagination page={expiredPage.page} totalPages={expiredPage.totalPages} totalItems={expiredPage.totalItems} onPageChange={expiredPage.setPage} />
+              </>
             ) : (
               <div className="eco-empty" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
                 No expired packages.
@@ -637,8 +659,9 @@ export default function PackagesPage() {
                 </h2>
               </div>
               <div className="eco-packages-grid">
-                {displayedFavorites.map((pkg) => renderPackageCard(pkg, false))}
+                {favoritesPage.pageItems.map((pkg) => renderPackageCard(pkg, false))}
               </div>
+              <Pagination page={favoritesPage.page} totalPages={favoritesPage.totalPages} totalItems={favoritesPage.totalItems} onPageChange={favoritesPage.setPage} />
             </div>
           )}
 
@@ -649,9 +672,12 @@ export default function PackagesPage() {
               </h2>
             </div>
             {displayedPackages.length > 0 ? (
+              <>
               <div className="eco-packages-grid">
-                {displayedPackages.map((pkg) => renderPackageCard(pkg, false))}
+                {packagesPage.pageItems.map((pkg) => renderPackageCard(pkg, false))}
               </div>
+              <Pagination page={packagesPage.page} totalPages={packagesPage.totalPages} totalItems={packagesPage.totalItems} onPageChange={packagesPage.setPage} />
+              </>
             ) : (
               <div className="eco-empty" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
                 {preferredCats.length > 0

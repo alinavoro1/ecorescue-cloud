@@ -3,7 +3,9 @@
 namespace App\Controller\Api;
 
 use App\Entity\Consumer;
+use App\Entity\Notification;
 use App\Entity\Order;
+use App\Entity\SaleRecord;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
@@ -159,6 +161,7 @@ final class ConsumerApiController extends AbstractController
     public function delete(
         int $id,
         ConsumerRepository $consumerRepository,
+        UserRepository $userRepository,
         EntityManagerInterface $em
     ): JsonResponse {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
@@ -166,6 +169,37 @@ final class ConsumerApiController extends AbstractController
         $consumer = $consumerRepository->find($id);
         if (!$consumer) {
             return new JsonResponse(['error' => 'Consumer not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        foreach ($consumer->getOrders()->toArray() as $order) {
+            if ($order->isFulfilled()) {
+                // Keep picked-up orders (the package must not become available again); only unlink the customer
+                $order->setConsumer(null);
+                continue;
+            }
+
+            // Active reservation: cancel it like a normal cancellation so the package is free again
+            $package = $order->getPackage();
+            $business = $package?->getBusiness();
+            if ($package && $business) {
+                $em->persist(SaleRecord::fromOrder($order, 'cancelled'));
+
+                $businessUser = $userRepository->findOneBy(['business' => $business]);
+                if ($businessUser) {
+                    $notification = new Notification();
+                    $notification->setUser($businessUser);
+                    $notification->setTitle('Reservation cancelled by an administrator ⚠️');
+                    $notification->setMessage(sprintf(
+                        'Reservation #%d for the package "%s" was cancelled because the customer account was deleted.',
+                        $order->getId(),
+                        $package->getName()
+                    ));
+                    $notification->setType('reservation_cancelled');
+                    $notification->setRelatedOrderId($order->getId());
+                    $em->persist($notification);
+                }
+            }
+            $em->remove($order);
         }
 
         $user = $consumer->getUser();

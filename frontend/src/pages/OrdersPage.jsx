@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import Pagination from '../components/Pagination';
+import usePagination from '../hooks/usePagination';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function OrdersPage() {
   const { user, isAdmin, isBusiness, isConsumer } = useAuth();
@@ -15,6 +17,8 @@ export default function OrdersPage() {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [filterPackageName, setFilterPackageName] = useState('');
   const [tempFilterPackageName, setTempFilterPackageName] = useState('');
+  const ongoingPage = usePagination(orders.ongoing, 9);
+  const pastPage = usePagination(orders.past, 9);
 
   const hasActiveFilters = Boolean(filterPackageName);
 
@@ -30,31 +34,37 @@ export default function OrdersPage() {
     }, duration);
   };
 
-  const fetchOrders = async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      if (filterPackageName) params.packageName = filterPackageName;
-      const res = await api.get('/api/orders', { params });
-      setOrders(res.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Bumped after cancel/fulfill to load the orders again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchOrders();
-  }, [filterPackageName]);
+    let ignore = false;
+    const params = {};
+    if (filterPackageName) params.packageName = filterPackageName;
+    api.get('/api/orders', { params })
+      .then((res) => {
+        if (!ignore) setOrders(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    // Ignore an older answer if the filter changed in the meantime
+    return () => {
+      ignore = true;
+    };
+  }, [filterPackageName, reloadKey]);
 
   const handleApplyFilter = (e) => {
     e.preventDefault();
+    if (tempFilterPackageName !== filterPackageName) setLoading(true);
     setFilterPackageName(tempFilterPackageName);
     setShowFilterModal(false);
   };
 
   const handleResetFilter = () => {
+    if (filterPackageName) setLoading(true);
     setFilterPackageName('');
     setTempFilterPackageName('');
     setShowFilterModal(false);
@@ -71,7 +81,7 @@ export default function OrdersPage() {
     try {
       await api.delete(`/api/orders/${orderId}/cancel`);
       notify('success', 'Order cancelled successfully.');
-      fetchOrders();
+      reload();
     } catch (err) {
       notify('error', err.response?.data?.error || 'Failed to cancel order.');
     }
@@ -88,7 +98,7 @@ export default function OrdersPage() {
     try {
       await api.post(`/api/orders/${orderId}/fulfill`);
       notify('success', 'Order marked as fulfilled!');
-      fetchOrders();
+      reload();
     } catch (err) {
       notify('error', err.response?.data?.error || 'Failed to fulfill order.');
     }
@@ -286,8 +296,9 @@ export default function OrdersPage() {
           {/* Ongoing Orders */}
           <h2 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: '16px' }}>Ongoing Orders</h2>
           {orders.ongoing.length > 0 ? (
-            <div className="eco-orders-grid" style={{ marginBottom: '40px' }}>
-              {orders.ongoing.map((order) => {
+            <div style={{ marginBottom: '40px' }}>
+            <div className="eco-orders-grid">
+              {ongoingPage.pageItems.map((order) => {
                 const pkg = order.package;
                 const business = pkg?.business;
                 const isMyStore = isBusiness && user?.business?.id === business?.id;
@@ -398,6 +409,8 @@ export default function OrdersPage() {
                 );
               })}
             </div>
+            <Pagination page={ongoingPage.page} totalPages={ongoingPage.totalPages} totalItems={ongoingPage.totalItems} onPageChange={ongoingPage.setPage} />
+            </div>
           ) : (
             <div className="eco-empty" style={{ marginBottom: '40px' }}>
               No ongoing orders.
@@ -407,8 +420,9 @@ export default function OrdersPage() {
           {/* Past Orders */}
           <h2 style={{ fontSize: '1.4rem', fontWeight: 700, marginBottom: '16px' }}>Past Orders</h2>
           {orders.past.length > 0 ? (
+            <div>
             <div className="eco-orders-grid">
-              {orders.past.map((order) => {
+              {pastPage.pageItems.map((order) => {
                 const pkg = order.package;
                 const business = pkg?.business;
                 const isFulfilled = !!order.fulfilledAt;
@@ -483,6 +497,8 @@ export default function OrdersPage() {
                   </div>
                 );
               })}
+            </div>
+            <Pagination page={pastPage.page} totalPages={pastPage.totalPages} totalItems={pastPage.totalItems} onPageChange={pastPage.setPage} />
             </div>
           ) : (
             <div className="eco-empty">No past orders.</div>

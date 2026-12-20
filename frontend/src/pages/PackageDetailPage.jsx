@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { API_BASE_URL } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function PackageDetailPage() {
   const { id } = useParams();
@@ -13,25 +13,32 @@ export default function PackageDetailPage() {
   const [pkg, setPkg] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [isFavorite, setIsFavorite] = useState(false);
 
-  const fetchPackage = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/packages/${id}`);
-      setPkg(res.data);
-      const favIds = (user?.consumer?.favoriteBusinessIds || []).map(Number);
-      setIsFavorite(favIds.includes(Number(res.data.business?.id)));
-    } catch (err) {
-      setError(err.response?.data?.error || 'Package not found');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Time of page load, used to tell whether the package has expired (kept stable across renders)
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
-    fetchPackage();
+    let ignore = false;
+    api.get(`/api/packages/${id}`)
+      .then((res) => {
+        if (!ignore) setPkg(res.data);
+      })
+      .catch((err) => {
+        if (!ignore) setError(err.response?.data?.error || 'Package not found');
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
   }, [id]);
+
+  // Favorite state comes from the logged-in user, which is updated when the heart is toggled
+  const isFavorite = Boolean(
+    pkg?.business?.id &&
+      (user?.consumer?.favoriteBusinessIds || []).map(Number).includes(Number(pkg.business.id))
+  );
 
   const handleOrder = async () => {
     if (!isAuthenticated) {
@@ -75,7 +82,6 @@ export default function PackageDetailPage() {
     try {
       const res = await api.post(`/api/consumer/favorites/${pkg.business.id}`);
       const added = res.data?.status === 'added';
-      setIsFavorite(added);
 
       // Keep the cached user in sync so other pages see the updated favorites
       if (user?.consumer) {
@@ -109,7 +115,7 @@ export default function PackageDetailPage() {
   const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
   const isOwner = isBusiness && user?.business?.id === pkg.business?.id;
   // Packages are available for 24 hours after being published
-  const isExpired = pkg.createdAt ? Date.now() - new Date(pkg.createdAt).getTime() > 24 * 60 * 60 * 1000 : false;
+  const isExpired = pkg.createdAt ? now - new Date(pkg.createdAt).getTime() > 24 * 60 * 60 * 1000 : false;
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';

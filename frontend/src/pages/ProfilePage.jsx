@@ -1,17 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export default function ProfilePage() {
   const { user, isAuthenticated, isConsumer, isAdmin, isBusiness, updateCurrentUser } = useAuth();
 
-  const [loading, setLoading] = useState(true);
+  // Only customers have extra profile data to load
+  const [loading, setLoading] = useState(() => Boolean(user && isConsumer));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
   // Form states
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(user?.email || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -34,21 +35,19 @@ export default function ProfilePage() {
     }, 4500);
   };
 
+  const userId = user?.id;
+
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+    if (!userId || !isConsumer) return undefined;
 
-    setEmail(user.email || '');
-
-    if (isConsumer) {
-      Promise.all([
+    let ignore = false;
+    Promise.all([
         api.get('/api/consumer/profile'),
         api.get('/api/businesses'),
         api.get('/api/categories'),
       ])
         .then(([pRes, bRes, cRes]) => {
+          if (ignore) return;
           const p = pRes.data;
           setFirstName(p.firstName || '');
           setLastName(p.lastName || '');
@@ -61,12 +60,13 @@ export default function ProfilePage() {
         .catch((err) => {
           console.error('Error fetching consumer data:', err);
         })
-        .finally(() => setLoading(false));
-    } else {
-      // For Admin or Business, no consumer data needed
-      setLoading(false);
-    }
-  }, [user, isConsumer]);
+        .finally(() => {
+          if (!ignore) setLoading(false);
+        });
+    return () => {
+      ignore = true;
+    };
+  }, [userId, isConsumer]);
 
   const handleToggleBusiness = (id) => {
     setFavoriteBusinessIds((prev) =>
@@ -127,6 +127,7 @@ export default function ProfilePage() {
 
         if (authRes.data?.user) {
           updateCurrentUser(authRes.data.user);
+          setEmail(authRes.data.user.email || '');
         }
       } else if (isConsumer) {
         // Keep the cached user (name, favorites) in sync with what was just saved

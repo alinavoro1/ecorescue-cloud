@@ -2,8 +2,10 @@
 
 namespace App\Controller\Api;
 
+use App\Entity\ApiToken;
 use App\Entity\Consumer;
 use App\Entity\User;
+use App\Repository\ApiTokenRepository;
 use App\Repository\UserRepository;
 use App\Service\EcoMailer;
 use App\Util\InputValidator;
@@ -23,7 +25,8 @@ final class AuthController extends AbstractController
         Request $request,
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        ApiTokenRepository $apiTokenRepository
     ): JsonResponse {
         $data = json_decode($request->getContent(), true) ?? [];
         $email = $data['email'] ?? '';
@@ -38,12 +41,14 @@ final class AuthController extends AbstractController
             return new JsonResponse(['error' => 'Invalid email or password'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $token = bin2hex(random_bytes(32));
-        $user->setApiToken($token);
+        // A new session for this device; other devices stay logged in
+        $apiTokenRepository->removeUserTokens($user, true);
+        $apiToken = new ApiToken($user);
+        $entityManager->persist($apiToken);
         $entityManager->flush();
 
         return new JsonResponse([
-            'token' => $token,
+            'token' => $apiToken->getToken(),
             'user' => $this->serializeUser($user),
         ]);
     }
@@ -94,18 +99,18 @@ final class AuthController extends AbstractController
         $user->setPassword($passwordHasher->hashPassword($user, $password));
         $user->setConsumer($consumer);
 
-        $token = bin2hex(random_bytes(32));
-        $user->setApiToken($token);
+        $apiToken = new ApiToken($user);
 
         $entityManager->persist($consumer);
         $entityManager->persist($user);
+        $entityManager->persist($apiToken);
         $entityManager->flush();
 
         $ecoMailer->sendWelcomeEmail($user->getEmail(), $firstName);
 
         return new JsonResponse([
             'message' => 'Registration successful',
-            'token' => $token,
+            'token' => $apiToken->getToken(),
             'user' => $this->serializeUser($user),
         ], Response::HTTP_CREATED);
     }
@@ -143,7 +148,8 @@ final class AuthController extends AbstractController
         Request $request,
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
-        EntityManagerInterface $entityManager
+        EntityManagerInterface $entityManager,
+        ApiTokenRepository $apiTokenRepository
     ): JsonResponse {
         /** @var User|null $user */
         $user = $this->getUser();
@@ -195,6 +201,8 @@ final class AuthController extends AbstractController
 
         if ($passwordChanged) {
             $user->setPassword($passwordHasher->hashPassword($user, $newPassword));
+            // Log out every other device; keep the session that made the change
+            $apiTokenRepository->removeUserTokens($user, false, self::bearerToken($request));
         }
 
         // Allow consumer attributes update if applicable
@@ -220,16 +228,24 @@ final class AuthController extends AbstractController
     }
 
     #[Route('/logout', name: 'logout', methods: ['POST'])]
-    public function logout(EntityManagerInterface $entityManager): JsonResponse
+    public function logout(Request $request, ApiTokenRepository $apiTokenRepository, EntityManagerInterface $entityManager): JsonResponse
     {
-        /** @var User|null $user */
-        $user = $this->getUser();
-        if ($user) {
-            $user->setApiToken(null);
+        // Only end the session of this device
+        $token = self::bearerToken($request);
+        $apiToken = $token ? $apiTokenRepository->findOneBy(['token' => $token]) : null;
+        if ($apiToken) {
+            $entityManager->remove($apiToken);
             $entityManager->flush();
         }
 
         return new JsonResponse(['message' => 'Logged out successfully']);
+    }
+
+    private static function bearerToken(Request $request): ?string
+    {
+        $header = $request->headers->get('Authorization', '');
+
+        return str_starts_with($header, 'Bearer ') ? substr($header, 7) : null;
     }
 
     private function serializeUser(User $user): array

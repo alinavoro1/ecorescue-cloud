@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import Pagination from '../components/Pagination';
+import usePagination from '../hooks/usePagination';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function ConsumersPage() {
   const { isAdmin } = useAuth();
@@ -16,18 +18,26 @@ export default function ConsumersPage() {
   const [accountPassword, setAccountPassword] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [message, setMessage] = useState(null);
+  const consumersPage = usePagination(consumers, 15);
 
-  const fetchConsumers = () => {
-    setLoading(true);
-    api.get('/api/consumers')
-      .then((res) => setConsumers(res.data))
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
-  };
+  // Bumped after create/update/delete to load the list again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchConsumers();
-  }, []);
+    let ignore = false;
+    api.get('/api/consumers')
+      .then((res) => {
+        if (!ignore) setConsumers(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
 
   const notify = (type, text) => {
     setMessage({ type, text });
@@ -49,7 +59,7 @@ export default function ConsumersPage() {
       setSelectedConsumer(null);
       setAccountEmail('');
       setAccountPassword('');
-      fetchConsumers();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Could not create the account.' });
     } finally {
@@ -114,7 +124,7 @@ export default function ConsumersPage() {
                   </td>
                 </tr>
               ) : consumers.length > 0 ? (
-                consumers.map((c) => (
+                consumersPage.pageItems.map((c) => (
                   <tr key={c.id}>
                     <td className="id-cell" style={{ textAlign: 'center' }}>#{c.id}</td>
                     <td>
@@ -186,6 +196,7 @@ export default function ConsumersPage() {
             </tbody>
           </table>
         </div>
+        <Pagination page={consumersPage.page} totalPages={consumersPage.totalPages} totalItems={consumersPage.totalItems} onPageChange={consumersPage.setPage} />
       </div>
 
       {/* Account Creation Modal */}

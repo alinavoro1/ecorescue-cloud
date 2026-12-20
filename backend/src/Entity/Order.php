@@ -21,8 +21,9 @@ class Order
     #[ORM\JoinColumn(nullable: false)]
     private ?Package $package = null;
 
+    // Nullable so a picked-up order stays in the history when the customer account is deleted
     #[ORM\ManyToOne(inversedBy: 'orders')]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Consumer $consumer = null;
 
     #[ORM\Column(nullable: true)]

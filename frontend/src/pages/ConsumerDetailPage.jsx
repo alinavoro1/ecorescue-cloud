@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function ConsumerDetailPage() {
   const { id } = useParams();
@@ -20,21 +20,26 @@ export default function ConsumerDetailPage() {
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [message, setMessage] = useState(null);
 
-  const fetchConsumer = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get(`/api/consumers/${id}`);
-      setConsumer(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Failed to load consumer details.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Bumped after an action (create account, fulfill, cancel...) to load the data again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchConsumer();
-  }, [id]);
+    let ignore = false;
+    api.get(`/api/consumers/${id}`)
+      .then((res) => {
+        if (!ignore) setConsumer(res.data);
+      })
+      .catch((err) => {
+        if (!ignore) setError(err.response?.data?.error || 'Failed to load consumer details.');
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [id, reloadKey]);
 
   const notify = (type, text) => {
     setMessage({ type, text });
@@ -55,7 +60,7 @@ export default function ConsumerDetailPage() {
       setShowAccountModal(false);
       setAccountEmail('');
       setAccountPassword('');
-      fetchConsumer();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'An error occurred while creating the account.' });
     } finally {

@@ -13,6 +13,7 @@ use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\UserRepository;
 use App\Service\EcoMailer;
+use App\Service\ReservationExpiryService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -29,10 +30,12 @@ final class OrderApiController extends AbstractController
     public function list(
         Request $request,
         OrderRepository $orderRepository,
+        ReservationExpiryService $reservationExpiryService,
         BusinessRepository $businessRepository,
         ConsumerRepository $consumerRepository
     ): JsonResponse {
-        $orderRepository->deleteExpiredOrders();
+        // Safety net in case the scheduler worker is not running
+        $reservationExpiryService->expireOverdueReservations();
 
         /** @var User|null $user */
         $user = $this->getUser();

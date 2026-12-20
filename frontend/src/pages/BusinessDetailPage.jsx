@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import api, { API_BASE_URL } from '../services/api';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function BusinessDetailPage() {
   const { id } = useParams();
@@ -22,12 +22,13 @@ export default function BusinessDetailPage() {
   const [accountError, setAccountError] = useState(null);
   const [accountLoading, setAccountLoading] = useState(false);
 
-  const fetchBusiness = () => {
-    setLoading(true);
+  useEffect(() => {
+    let ignore = false;
     Promise.all([
       api.get(`/api/businesses/${id}`),
       api.get('/api/business-types'),
     ]).then(([bRes, tRes]) => {
+      if (ignore) return;
       setBusiness(bRes.data);
       setEditData({
         name: bRes.data.name || '',
@@ -40,11 +41,12 @@ export default function BusinessDetailPage() {
       setTypes(tRes.data);
     }).catch((err) => {
       console.error(err);
-    }).finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetchBusiness();
+    }).finally(() => {
+      if (!ignore) setLoading(false);
+    });
+    return () => {
+      ignore = true;
+    };
   }, [id]);
 
   const handleCreateAccount = async (e) => {
@@ -343,13 +345,13 @@ export default function BusinessDetailPage() {
           Packages
         </h2>
 
-        {business.packages && business.packages.length > 0 ? (
+        {business.activePackages && business.activePackages.length > 0 ? (
           <div className="eco-packages-grid">
-            {business.packages.map((pkg) => (
+            {business.activePackages.map((pkg) => (
               <div key={pkg.id} className="eco-package-card">
                 {pkg.photo ? (
                   <div className="eco-package-image">
-                    <img src={pkg.photo} alt={pkg.name} />
+                    <img src={pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`} alt={pkg.name} />
                   </div>
                 ) : (
                   <div className="eco-package-image-empty">

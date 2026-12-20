@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
+
+// Resolves with the notifications payload, or null if the request failed
+const loadNotifications = () =>
+  api.get('/api/notifications')
+    .then((res) => res.data)
+    .catch(() => null);
 
 export default function NotificationCenter() {
   const { isAuthenticated } = useAuth();
@@ -9,20 +15,24 @@ export default function NotificationCenter() {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
 
-  const fetchNotifications = async () => {
-    if (!isAuthenticated) return;
-    try {
-      const res = await api.get('/api/notifications');
-      setNotifications(res.data.notifications || []);
-      setUnreadCount(res.data.unreadCount || 0);
-    } catch (err) {
-      // Quiet fail if not authenticated
-    }
-  };
+  // Loads the notifications; failures are ignored (e.g. the session just ended)
+  const fetchNotifications = () =>
+    loadNotifications().then((data) => {
+      if (!data) return;
+      setNotifications(data.notifications || []);
+      setUnreadCount(data.unreadCount || 0);
+    });
 
   useEffect(() => {
-    fetchNotifications();
-    const interval = setInterval(fetchNotifications, 15000); // Check every 15s
+    if (!isAuthenticated) return undefined;
+    const load = () =>
+      loadNotifications().then((data) => {
+        if (!data) return;
+        setNotifications(data.notifications || []);
+        setUnreadCount(data.unreadCount || 0);
+      });
+    load();
+    const interval = setInterval(load, 15000); // Check every 15s
     return () => clearInterval(interval);
   }, [isAuthenticated]);
 
@@ -66,6 +76,8 @@ export default function NotificationCenter() {
         return <i className="bi bi-box-seam" style={{ ...iconStyle, color: '#3b82f6' }}></i>;
       case 'reservation_cancelled':
         return <i className="bi bi-x-circle" style={{ ...iconStyle, color: '#ef4444' }}></i>;
+      case 'reservation_expired':
+        return <i className="bi bi-hourglass-bottom" style={{ ...iconStyle, color: '#f59e0b' }}></i>;
       case 'order_fulfilled':
         return <i className="bi bi-check2-circle" style={{ ...iconStyle, color: '#8b5cf6' }}></i>;
       default:

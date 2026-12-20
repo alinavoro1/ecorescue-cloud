@@ -39,21 +39,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\OneToOne(inversedBy: 'user', cascade: ['persist', 'remove'])]
     private ?Business $business = null;
 
-    #[ORM\Column(length: 255, nullable: true, unique: true)]
-    private ?string $apiToken = null;
-
-    public function getApiToken(): ?string
-    {
-        return $this->apiToken;
-    }
-
-    public function setApiToken(?string $apiToken): static
-    {
-        $this->apiToken = $apiToken;
-
-        return $this;
-    }
-
     public function getId(): ?int
     {
         return $this->id;

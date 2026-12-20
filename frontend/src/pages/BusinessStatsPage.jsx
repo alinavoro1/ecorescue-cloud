@@ -8,16 +8,20 @@ export default function BusinessStatsPage() {
   const [period, setPeriod] = useState('all_time');
   const [loading, setLoading] = useState(true);
 
-  const fetchStats = (selectedPeriod) => {
-    setLoading(true);
-    api.get(`/api/businesses/${id}/stats`, { params: { period: selectedPeriod } })
-      .then((res) => setStats(res.data))
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
-  };
-
   useEffect(() => {
-    fetchStats(period);
+    let ignore = false;
+    api.get(`/api/businesses/${id}/stats`, { params: { period } })
+      .then((res) => {
+        if (!ignore) setStats(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    // Ignore the answer of a previous period if the user switched quickly
+    return () => {
+      ignore = true;
+    };
   }, [id, period]);
 
   if (loading && !stats) return <div style={{ textAlign: 'center', padding: '50px' }}>Loading statistics...</div>;

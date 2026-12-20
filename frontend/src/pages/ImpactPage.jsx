@@ -1,19 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 export default function ImpactPage() {
-  const { isAdmin, isBusiness, isConsumer } = useAuth();
+  // The stats depend on who is logged in (platform, business or customer)
+  const { user } = useAuth();
   const [impact, setImpact] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let ignore = false;
     api.get('/api/impact/stats')
-      .then((res) => setImpact(res.data))
+      .then((res) => {
+        if (!ignore) setImpact(res.data);
+      })
       .catch((err) => console.error('Failed to load impact stats:', err))
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [user?.id]);
 
   if (loading) {
     return (

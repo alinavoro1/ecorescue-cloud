@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import Pagination from '../components/Pagination';
+import usePagination from '../hooks/usePagination';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function BusinessDashboardPage() {
   const { id: paramId } = useParams();
@@ -15,6 +17,8 @@ export default function BusinessDashboardPage() {
   const [activeTab, setActiveTab] = useState('reservations'); // 'reservations' | 'packages'
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState(null);
+  const historyPage = usePagination(dashboard?.reservationHistory, 15);
+  const packagesPage = usePagination(dashboard?.packages, 15);
 
   const notify = (type, text) => {
     setMessage({ type, text });
@@ -23,22 +27,25 @@ export default function BusinessDashboardPage() {
     }, 4500);
   };
 
-  const fetchDashboard = async () => {
-    if (!businessId) return;
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/businesses/${businessId}/dashboard`);
-      setDashboard(res.data);
-    } catch (err) {
-      console.error('Failed to load dashboard:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Bumped after an action (create account, fulfill, cancel...) to load the data again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchDashboard();
-  }, [businessId]);
+    if (!businessId) return undefined;
+    let ignore = false;
+    api.get(`/api/businesses/${businessId}/dashboard`)
+      .then((res) => {
+        if (!ignore) setDashboard(res.data);
+      })
+      .catch((err) => console.error('Failed to load dashboard:', err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [businessId, reloadKey]);
 
   const handleFulfillOrder = async (orderId) => {
     const confirmed = await showConfirm({
@@ -52,7 +59,7 @@ export default function BusinessDashboardPage() {
     try {
       await api.post(`/api/orders/${orderId}/fulfill`);
       notify('success', `Order #${orderId} has been marked as picked up!`);
-      fetchDashboard();
+      reload();
     } catch (err) {
       notify('error', err.response?.data?.error || 'Could not complete the order.');
     } finally {
@@ -72,7 +79,7 @@ export default function BusinessDashboardPage() {
     try {
       await api.post(`/api/orders/${orderId}/cancel`);
       notify('success', `Order #${orderId} has been cancelled.`);
-      fetchDashboard();
+      reload();
     } catch (err) {
       notify('error', err.response?.data?.error || 'Could not cancel the order.');
     } finally {
@@ -364,7 +371,7 @@ export default function BusinessDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {reservationHistory.map((r) => {
+                  {historyPage.pageItems.map((r) => {
                     const isOngoing = r.status === 'ongoing';
                     const isFulfilled = r.status === 'fulfilled';
                     const isCancelled = r.status === 'cancelled';
@@ -440,6 +447,7 @@ export default function BusinessDashboardPage() {
                   })}
                 </tbody>
               </table>
+              <Pagination page={historyPage.page} totalPages={historyPage.totalPages} totalItems={historyPage.totalItems} onPageChange={historyPage.setPage} />
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
@@ -476,7 +484,7 @@ export default function BusinessDashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {packages.map((pkg) => (
+                  {packagesPage.pageItems.map((pkg) => (
                     <tr key={pkg.id}>
                       <td className="id-cell" style={{ textAlign: 'center' }}>#{pkg.id}</td>
                       <td style={{ fontWeight: 700 }}>
@@ -525,6 +533,7 @@ export default function BusinessDashboardPage() {
                   ))}
                 </tbody>
               </table>
+              <Pagination page={packagesPage.page} totalPages={packagesPage.totalPages} totalItems={packagesPage.totalItems} onPageChange={packagesPage.setPage} />
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-import { useDialog } from '../context/DialogContext';
+import { useDialog } from '../context/useDialog';
 
 export default function BusinessTypesPage() {
   const { showConfirm, showAlert } = useDialog();
@@ -12,17 +12,24 @@ export default function BusinessTypesPage() {
   const [editName, setEditName] = useState('');
   const [viewingType, setViewingType] = useState(null);
 
-  const fetchBusinessTypes = () => {
-    setLoading(true);
-    api.get('/api/business-types')
-      .then((res) => setBusinessTypes(res.data))
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
-  };
+  // Bumped after create/update/delete to load the list again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchBusinessTypes();
-  }, []);
+    let ignore = false;
+    api.get('/api/business-types')
+      .then((res) => {
+        if (!ignore) setBusinessTypes(res.data);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [reloadKey]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -31,7 +38,7 @@ export default function BusinessTypesPage() {
       await api.post('/api/business-types', { name });
       setName('');
       setShowCreate(false);
-      fetchBusinessTypes();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to create business type' });
     }
@@ -44,7 +51,7 @@ export default function BusinessTypesPage() {
       await api.put(`/api/business-types/${editingType.id}`, { name: editName });
       setEditingType(null);
       setEditName('');
-      fetchBusinessTypes();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update business type' });
     }
@@ -61,7 +68,7 @@ export default function BusinessTypesPage() {
     try {
       await api.delete(`/api/business-types/${id}`);
       if (viewingType?.id === id) setViewingType(null);
-      fetchBusinessTypes();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete business type' });
     }

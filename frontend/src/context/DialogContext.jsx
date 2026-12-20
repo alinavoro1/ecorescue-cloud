@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { DialogContext } from './contexts';
 
-const DialogContext = createContext(null);
 
 const VARIANT_STYLES = {
   primary: { icon: 'bi-question-circle-fill', color: '#059669', bg: '#ecfdf5', btnBg: '#059669' },
@@ -165,13 +165,5 @@ export function DialogProvider({ children }) {
       )}
     </DialogContext.Provider>
   );
-}
-
-export function useDialog() {
-  const ctx = useContext(DialogContext);
-  if (!ctx) {
-    throw new Error('useDialog must be used within a DialogProvider');
-  }
-  return ctx;
 }
 

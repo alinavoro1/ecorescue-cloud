@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 import NotificationCenter from './NotificationCenter';
 
 export default function Navbar() {

@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuth } from '../context/AuthContext';
+import Pagination from '../components/Pagination';
+import usePagination from '../hooks/usePagination';
+import { useAuth } from '../context/useAuth';
 
 export default function BusinessesPage() {
   const { isAdmin } = useAuth();
@@ -33,45 +35,55 @@ export default function BusinessesPage() {
     password: '',
   });
   const [createError, setCreateError] = useState(null);
+  const businessesPage = usePagination(businesses, 15);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      if (filters.name) params.name = filters.name;
-      if (filters.city) params.city = filters.city;
-      if (filters.businessTypeId) params.businessTypeId = filters.businessTypeId;
-
-      const [bRes, tRes] = await Promise.all([
-        api.get('/api/businesses', { params }),
-        api.get('/api/business-types'),
-      ]);
-
-      setBusinesses(bRes.data.businesses);
-      setCities(bRes.data.cities);
-      setTypes(tRes.data);
-      if (tRes.data.length > 0 && !newBiz.businessTypeId) {
-        setNewBiz((prev) => ({ ...prev, businessTypeId: tRes.data[0].id }));
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Bumped after creating a business to load the list again
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    fetchData();
-  }, [filters]);
+    let ignore = false;
+    const load = async () => {
+      try {
+        const params = {};
+        if (filters.name) params.name = filters.name;
+        if (filters.city) params.city = filters.city;
+        if (filters.businessTypeId) params.businessTypeId = filters.businessTypeId;
+
+        const [bRes, tRes] = await Promise.all([
+          api.get('/api/businesses', { params }),
+          api.get('/api/business-types'),
+        ]);
+
+        if (ignore) return;
+        setBusinesses(bRes.data.businesses);
+        setCities(bRes.data.cities);
+        setTypes(tRes.data);
+        if (tRes.data.length > 0) {
+          // Preselect the first business type in the create form if none is chosen yet
+          setNewBiz((prev) => (prev.businessTypeId ? prev : { ...prev, businessTypeId: tRes.data[0].id }));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (!ignore) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      ignore = true;
+    };
+  }, [filters, reloadKey]);
 
   const handleFilterSubmit = (e) => {
     e.preventDefault();
+    setLoading(true);
     setFilters({ ...tempFilters });
     setShowFilterModal(false);
   };
 
   const handleResetFilters = () => {
     const cleared = { name: '', city: '', businessTypeId: '' };
+    setLoading(true);
     setFilters(cleared);
     setTempFilters(cleared);
     setShowFilterModal(false);
@@ -93,7 +105,7 @@ export default function BusinessesPage() {
         email: '',
         password: '',
       });
-      fetchData();
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setCreateError(err.response?.data?.error || 'Failed to create business.');
     }
@@ -479,7 +491,7 @@ export default function BusinessesPage() {
                   </td>
                 </tr>
               ) : (
-                businesses.map((b) => (
+                businessesPage.pageItems.map((b) => (
                   <tr key={b.id}>
                     <td className="id-cell" style={{ textAlign: 'center' }}>#{b.id}</td>
                     <td>
@@ -500,6 +512,7 @@ export default function BusinessesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination page={businessesPage.page} totalPages={businessesPage.totalPages} totalItems={businessesPage.totalItems} onPageChange={businessesPage.setPage} />
       </div>
     </div>
   );

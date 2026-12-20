@@ -7,8 +7,8 @@ use App\Entity\Package;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
-use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
+use App\Service\ReservationExpiryService;
 use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -27,11 +27,12 @@ final class PackageApiController extends AbstractController
     public function list(
         Request $request,
         PackageRepository $packageRepository,
-        OrderRepository $orderRepository,
+        ReservationExpiryService $reservationExpiryService,
         CategoryRepository $categoryRepository,
         BusinessRepository $businessRepository
     ): JsonResponse {
-        $orderRepository->deleteExpiredOrders();
+        // Safety net in case the scheduler worker is not running
+        $reservationExpiryService->expireOverdueReservations();
 
         /** @var User|null $user */
         $user = $this->getUser();

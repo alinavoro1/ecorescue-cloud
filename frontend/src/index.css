@@ -1006,3 +1006,12 @@ select, .form-select {
     background-size: 14px 10px !important;
     padding-right: 40px !important;
 }
+
+/* Disabled buttons (e.g. pagination at the first/last page) */
+.eco-btn:disabled,
+.eco-btn:disabled:hover {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}

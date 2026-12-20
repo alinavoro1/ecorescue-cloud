@@ -29,7 +29,7 @@ class Consumer
     /**
      * @var Collection<int, Order>
      */
-    #[ORM\OneToMany(targetEntity: Order::class, mappedBy: 'consumer', orphanRemoval: true)]
+    #[ORM\OneToMany(targetEntity: Order::class, mappedBy: 'consumer')]
     private Collection $orders;
 
     #[ORM\OneToOne(mappedBy: 'consumer', cascade: ['persist', 'remove'])]

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { API_BASE_URL } from '../services/api';
-import { useAuth } from '../context/AuthContext';
-import { useDialog } from '../context/DialogContext';
+import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
@@ -15,21 +15,29 @@ export default function OrderDetailPage() {
   const [error, setError] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const fetchOrder = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/api/orders/${id}`);
-      setOrder(res.data);
-    } catch (err) {
-      setError(err.response?.data?.error || 'Order not found.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Bumped after an action (create account, fulfill, cancel...) to load the data again
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
+
+  // Time of page load, used to tell whether the pickup window has passed (kept stable across renders)
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
-    fetchOrder();
-  }, [id]);
+    let ignore = false;
+    api.get(`/api/orders/${id}`)
+      .then((res) => {
+        if (!ignore) setOrder(res.data);
+      })
+      .catch((err) => {
+        if (!ignore) setError(err.response?.data?.error || 'Order not found.');
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [id, reloadKey]);
 
   const formatDate = (isoString) => {
     if (!isoString) return '';
@@ -82,7 +90,7 @@ export default function OrderDetailPage() {
     setActionLoading(true);
     try {
       await api.post(`/api/orders/${order.id}/fulfill`);
-      fetchOrder();
+      reload();
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to fulfill order.' });
     } finally {
@@ -114,7 +122,7 @@ export default function OrderDetailPage() {
   const isFulfilled = !!order.fulfilledAt;
   const isMyStore = isBusiness && user?.business?.id === business?.id;
   // After the 2h pickup window an unfulfilled reservation is expired and is cleaned up automatically
-  const isExpired = !isFulfilled && order.limitTime && new Date(order.limitTime) < new Date();
+  const isExpired = !isFulfilled && order.limitTime && new Date(order.limitTime).getTime() < now;
   const canCancel = !isFulfilled && !isExpired && (isConsumer || isMyStore || isAdmin);
   const canFulfill = !isFulfilled && !isExpired && (isMyStore || isAdmin);
 
