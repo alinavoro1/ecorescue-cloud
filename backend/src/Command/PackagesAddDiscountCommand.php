@@ -41,8 +41,9 @@ class PackagesAddDiscountCommand extends Command
         foreach ($packages as $package) {
             $price = $package->getPrice();
             $package->setOriginalPrice($price);
-            $package->setPrice($price * 0.75);
+            $package->setPrice(round($price * 0.75, 2));
             $package->setDiscountPercentage(25);
+            $package->setHappyHourDiscount(true);
         }
 
         $this->entityManager->flush();

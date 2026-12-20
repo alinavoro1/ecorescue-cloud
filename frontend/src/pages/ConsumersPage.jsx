@@ -45,13 +45,13 @@ export default function ConsumersPage() {
         email: accountEmail.trim(),
         password: accountPassword,
       });
-      notify('success', `Contul pentru ${selectedConsumer.firstName} ${selectedConsumer.lastName} a fost creat cu succes!`);
+      notify('success', `The account for ${selectedConsumer.firstName} ${selectedConsumer.lastName} has been created!`);
       setSelectedConsumer(null);
       setAccountEmail('');
       setAccountPassword('');
       fetchConsumers();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Eroare la crearea contului.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Could not create the account.' });
     } finally {
       setCreatingAccount(false);
     }
@@ -60,9 +60,9 @@ export default function ConsumersPage() {
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto', paddingBottom: '40px' }}>
       <div className="eco-page-header" style={{ marginBottom: '24px' }}>
-        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>👥 Consumatori & Utilizatori</h1>
+        <h1 style={{ margin: 0, fontSize: '1.75rem' }}>👥 Customers & Users</h1>
         <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '14px' }}>
-          Gestionează profilurile consumatorilor, verifică activitatea și configurează credențialele utilizatorilor fără cont.
+          Manage customer profiles, check their activity and set up credentials for customers without an account.
         </p>
       </div>
 
@@ -99,11 +99,11 @@ export default function ConsumersPage() {
             <thead>
               <tr>
                 <th style={{ width: '70px', textAlign: 'center' }}>ID</th>
-                <th>Nume & Prenume</th>
-                <th>Telefon</th>
-                <th>Email / Cont</th>
-                <th style={{ textAlign: 'center', width: '110px' }}>Comenzi</th>
-                <th style={{ textAlign: 'center', width: '190px' }}>Acțiuni</th>
+                <th>Full Name</th>
+                <th>Phone</th>
+                <th>Email / Account</th>
+                <th style={{ textAlign: 'center', width: '110px' }}>Orders</th>
+                <th style={{ textAlign: 'center', width: '190px' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -142,12 +142,12 @@ export default function ConsumersPage() {
                             color: '#b45309',
                           }}
                         >
-                          ⚠️ Fără cont
+                          ⚠️ No account
                         </span>
                       )}
                     </td>
                     <td style={{ textAlign: 'center' }}>
-                      <span className="badge badge-green">{c.ordersCount || 0} comenzi</span>
+                      <span className="badge badge-green">{c.ordersCount || 0} orders</span>
                     </td>
                     <td style={{ textAlign: 'center' }}>
                       <div style={{ display: 'inline-flex', gap: '8px', alignItems: 'center' }}>
@@ -156,7 +156,7 @@ export default function ConsumersPage() {
                           className="eco-btn eco-btn-outline"
                           style={{ padding: '6px 12px', fontSize: '12px' }}
                         >
-                          👁️ Detalii
+                          👁️ Details
                         </Link>
 
                         {isAdmin && !c.hasAccount && (
@@ -169,9 +169,9 @@ export default function ConsumersPage() {
                             }}
                             className="eco-btn eco-btn-primary"
                             style={{ padding: '6px 12px', fontSize: '12px', background: '#8b5cf6', border: 'none' }}
-                            title="Adaugă email și parolă pentru acest utilizator"
+                            title="Add an email and password for this customer"
                           >
-                            🔑 Cont
+                            🔑 Account
                           </button>
                         )}
                       </div>
@@ -180,7 +180,7 @@ export default function ConsumersPage() {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="6"><div className="eco-empty">Nu a fost găsit niciun consumator.</div></td>
+                  <td colSpan="6"><div className="eco-empty">No customers found.</div></td>
                 </tr>
               )}
             </tbody>
@@ -218,20 +218,20 @@ export default function ConsumersPage() {
               🔑 Creare Cont pentru {selectedConsumer.firstName} {selectedConsumer.lastName}
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '18px' }}>
-              Setează credențialele de acces pentru acest utilizator. Odată create, credențialele devin active și nu vor mai putea fi editate de către administrator.
+              Set the login credentials for this customer. Once created, the credentials become active and can no longer be edited by the administrator.
             </p>
 
             <form onSubmit={handleCreateAccount}>
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Adresă de Email
+                  Email Address
                 </label>
                 <input
                   type="email"
                   value={accountEmail}
                   onChange={(e) => setAccountEmail(e.target.value)}
                   required
-                  placeholder="utilizator@exemplu.com"
+                  placeholder="user@example.com"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
@@ -239,14 +239,14 @@ export default function ConsumersPage() {
 
               <div style={{ marginBottom: '22px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Parolă Inițială
+                  Initial Password
                 </label>
                 <input
                   type="password"
                   value={accountPassword}
                   onChange={(e) => setAccountPassword(e.target.value)}
                   required
-                  placeholder="Minim 6 caractere"
+                  placeholder="At least 6 characters"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
@@ -258,14 +258,14 @@ export default function ConsumersPage() {
                   onClick={() => setSelectedConsumer(null)}
                   className="eco-btn eco-btn-cancel"
                 >
-                  Anulează
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingAccount}
                   className="eco-btn eco-btn-primary"
                 >
-                  {creatingAccount ? 'Se creează...' : 'Creează Contul'}
+                  {creatingAccount ? 'Creating...' : 'Create Account'}
                 </button>
               </div>
             </form>

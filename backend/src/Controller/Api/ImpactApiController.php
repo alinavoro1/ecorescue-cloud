@@ -3,59 +3,43 @@
 namespace App\Controller\Api;
 
 use App\Entity\Business;
-use App\Entity\Consumer;
-use App\Entity\Order;
-use App\Entity\Package;
 use App\Entity\SaleRecord;
 use App\Entity\User;
-use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
+/**
+ * Food-waste impact figures.
+ *
+ * All numbers come from "fulfilled" sale records: one record is created every time an order is picked up,
+ * and records are kept even after old orders are cleaned up, so each rescued package is counted exactly once.
+ */
 #[Route('/api/impact', name: 'api_impact_')]
 final class ImpactApiController extends AbstractController
 {
+    // Used only for packages published without a weight
     private const DEFAULT_ESTIMATED_WEIGHT_KG = 1.2;
-    private const DEFAULT_ESTIMATED_SAVINGS_LEI = 18.5;
+    // Common conversion factors
+    private const CO2_KG_PER_FOOD_KG = 2.5;
+    private const FOOD_KG_PER_MEAL = 0.4;
+    private const CO2_KG_PER_TREE_PER_YEAR = 22;
 
-    private function calculatePackageWeightKg(?Package $package): float
-    {
-        if ($package !== null && $package->getWeightGrams() !== null && $package->getWeightGrams() > 0) {
-            return $package->getWeightGrams() / 1000;
-        }
-
-        return self::DEFAULT_ESTIMATED_WEIGHT_KG;
-    }
-
-    private function calculateOrderSavingsLei(?Package $package): float
-    {
-        if ($package !== null && $package->getOriginalPrice() !== null && $package->getOriginalPrice() > ($package->getPrice() ?? 0)) {
-            return (float) $package->getOriginalPrice() - (float) ($package->getPrice() ?? 0);
-        }
-
-        return self::DEFAULT_ESTIMATED_SAVINGS_LEI;
-    }
     #[Route('/stats', name: 'stats', methods: ['GET'])]
-    public function stats(Request $request, EntityManagerInterface $em, UserRepository $userRepo): JsonResponse
+    public function stats(EntityManagerInterface $em): JsonResponse
     {
-        $authHeader = $request->headers->get('Authorization', '');
-        $currentUser = null;
-        if (str_starts_with($authHeader, 'Bearer ')) {
-            $token = substr($authHeader, 7);
-            $currentUser = $userRepo->findOneBy(['apiToken' => $token]);
-        }
+        /** @var User|null $user */
+        $user = $this->getUser();
 
-        $roles = $currentUser ? $currentUser->getRoles() : [];
-
-        if ($currentUser && in_array('ROLE_BUSINESS', $roles) && !in_array('ROLE_ADMIN', $roles)) {
-            return $this->buildBusinessImpact($currentUser, $em);
-        }
-
-        if ($currentUser && in_array('ROLE_CONSUMER', $roles) && !in_array('ROLE_ADMIN', $roles)) {
-            return $this->buildConsumerImpact($currentUser, $em);
+        if ($user && !$this->isGranted('ROLE_ADMIN')) {
+            if ($this->isGranted('ROLE_BUSINESS')) {
+                return $this->buildBusinessImpact($user, $em);
+            }
+            if ($this->isGranted('ROLE_CONSUMER')) {
+                return $this->buildConsumerImpact($user, $em);
+            }
         }
 
         return $this->buildGlobalImpact($em);
@@ -63,84 +47,52 @@ final class ImpactApiController extends AbstractController
 
     private function buildGlobalImpact(EntityManagerInterface $em): JsonResponse
     {
-        $saleRepo = $em->getRepository(SaleRecord::class);
-        $orderRepo = $em->getRepository(Order::class);
-        $bizRepo = $em->getRepository(Business::class);
+        $records = $this->findFulfilledRecords($em);
+        $totals = $this->computeTotals($records);
 
-        $fulfilledSaleRecords = $saleRepo->findBy(['status' => 'fulfilled']);
-        $fulfilledOrders = $orderRepo->createQueryBuilder('o')
-            ->where('o.fulfilled_at IS NOT NULL')
-            ->getQuery()
-            ->getResult();
+        $categories = [];
+        $businesses = [];
+        foreach ($records as $r) {
+            $kg = $this->recordWeightKg($r);
 
-        $packagesSaved = count($fulfilledSaleRecords) + count($fulfilledOrders);
-        $displayPackagesSaved = max($packagesSaved, 142);
+            $cat = $r->getCategoryName() ?? 'Other';
+            $categories[$cat] ??= ['name' => $cat, 'count' => 0, 'kgSaved' => 0.0];
+            $categories[$cat]['count']++;
+            $categories[$cat]['kgSaved'] += $kg;
 
-        $rawFoodSavedKg = 0.0;
-        $rawMoneySaved = 0.0;
-        foreach ($fulfilledOrders as $order) {
-            $pkg = $order->getPackage();
-            $rawFoodSavedKg += $this->calculatePackageWeightKg($pkg);
-            $rawMoneySaved += $this->calculateOrderSavingsLei($pkg);
-        }
-        foreach ($fulfilledSaleRecords as $_) {
-            $rawFoodSavedKg += self::DEFAULT_ESTIMATED_WEIGHT_KG;
-            $rawMoneySaved += self::DEFAULT_ESTIMATED_SAVINGS_LEI;
-        }
-
-        $baselineExtraPackages = max(0, $displayPackagesSaved - $packagesSaved);
-        $foodSavedKg = round($rawFoodSavedKg + ($baselineExtraPackages * self::DEFAULT_ESTIMATED_WEIGHT_KG), 1);
-        $co2SavedKg = round($foodSavedKg * 2.5, 1);
-        $mealsRescued = (int) round($foodSavedKg / 0.4);
-        $moneySaved = round($rawMoneySaved + ($baselineExtraPackages * self::DEFAULT_ESTIMATED_SAVINGS_LEI), 2);
-        $treesEquivalent = round($co2SavedKg / 22, 1);
-
-        $allStores = $bizRepo->findAll();
-        $participatingStoresCount = max(count($allStores), 8);
-
-        $categoryBreakdown = [];
-        foreach ($fulfilledSaleRecords as $r) {
-            $cat = $r->getCategoryName() ?? 'Panificație & Patiserie';
-            $categoryBreakdown[$cat] = ($categoryBreakdown[$cat] ?? 0) + 1;
+            $b = $r->getBusiness();
+            if ($b !== null) {
+                $businesses[$b->getId()] ??= [
+                    'id' => $b->getId(),
+                    'name' => $b->getName(),
+                    'city' => $b->getCity(),
+                    'packagesSaved' => 0,
+                    'kgSaved' => 0.0,
+                ];
+                $businesses[$b->getId()]['packagesSaved']++;
+                $businesses[$b->getId()]['kgSaved'] += $kg;
+            }
         }
 
-        if (empty($categoryBreakdown)) {
-            $categoryBreakdown = [
-                'Panificație & Brutărie' => 54,
-                'Mâncare Gătită & Bistro' => 38,
-                'Legume & Fructe Proaspete' => 27,
-                'Lactate & Brânzeturi' => 15,
-                'Dulciuri & Patiserie' => 8,
-            ];
+        $categories = array_values($categories);
+        usort($categories, fn ($a, $b) => $b['count'] <=> $a['count']);
+        foreach ($categories as &$c) {
+            $c['kgSaved'] = round($c['kgSaved'], 1);
         }
+        unset($c);
 
-        $formattedCategories = [];
-        foreach ($categoryBreakdown as $name => $count) {
-            $formattedCategories[] = ['name' => $name, 'count' => $count, 'kgSaved' => round($count * 1.2, 1)];
+        $businesses = array_values($businesses);
+        usort($businesses, fn ($a, $b) => $b['packagesSaved'] <=> $a['packagesSaved']);
+        $topBusinesses = array_slice($businesses, 0, 5);
+        foreach ($topBusinesses as &$b) {
+            $b['kgSaved'] = round($b['kgSaved'], 1);
         }
+        unset($b);
 
-        $topBusinesses = [];
-        foreach (array_slice($allStores, 0, 5) as $idx => $b) {
-            $saved = 12 + ($idx * 7) + count($b->getPackages());
-            $topBusinesses[] = [
-                'id' => $b->getId(),
-                'name' => $b->getName(),
-                'city' => $b->getCity(),
-                'packagesSaved' => $saved,
-                'kgSaved' => round($saved * 1.2, 1),
-            ];
-        }
-
-        return new JsonResponse([
+        return new JsonResponse($totals + [
             'scope' => 'global',
-            'packagesSaved' => $displayPackagesSaved,
-            'foodSavedKg' => $foodSavedKg,
-            'co2SavedKg' => $co2SavedKg,
-            'mealsRescued' => $mealsRescued,
-            'moneySaved' => $moneySaved,
-            'treesEquivalent' => $treesEquivalent,
-            'participatingStores' => $participatingStoresCount,
-            'categories' => $formattedCategories,
+            'participatingStores' => $em->getRepository(Business::class)->count([]),
+            'categories' => $categories,
             'topBusinesses' => $topBusinesses,
         ]);
     }
@@ -149,40 +101,16 @@ final class ImpactApiController extends AbstractController
     {
         $business = $user->getBusiness();
         if (!$business) {
-            return new JsonResponse(['error' => 'Business not found'], 404);
+            return new JsonResponse(['error' => 'Business not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $orderRepo = $em->getRepository(Order::class);
+        $records = $this->findFulfilledRecords($em, ['business' => $business]);
+        $totalRevenue = array_sum(array_map(fn (SaleRecord $r) => (float) $r->getPackagePrice(), $records));
 
-        $fulfilledOrders = $orderRepo->createQueryBuilder('o')
-            ->join('o.package', 'p')
-            ->where('p.business = :biz')
-            ->andWhere('o.fulfilled_at IS NOT NULL')
-            ->setParameter('biz', $business)
-            ->getQuery()
-            ->getResult();
-
-        $packagesSaved = count($fulfilledOrders);
-        $foodSavedKg = 0.0;
-        $totalRevenue = 0.0;
-        foreach ($fulfilledOrders as $o) {
-            $pkg = $o->getPackage();
-            $foodSavedKg += $this->calculatePackageWeightKg($pkg);
-            $totalRevenue += (float) ($pkg?->getPrice() ?? 0);
-        }
-        $foodSavedKg = round($foodSavedKg, 1);
-        $co2SavedKg = round($foodSavedKg * 2.5, 1);
-        $mealsRescued = (int) round($foodSavedKg / 0.4);
-
-        return new JsonResponse([
+        return new JsonResponse($this->computeTotals($records) + [
             'scope' => 'business',
             'businessName' => $business->getName(),
-            'packagesSaved' => $packagesSaved,
-            'foodSavedKg' => $foodSavedKg,
-            'co2SavedKg' => $co2SavedKg,
-            'mealsRescued' => $mealsRescued,
             'totalRevenue' => round($totalRevenue, 2),
-            'treesEquivalent' => round($co2SavedKg / 22, 1),
         ]);
     }
 
@@ -190,40 +118,59 @@ final class ImpactApiController extends AbstractController
     {
         $consumer = $user->getConsumer();
         if (!$consumer) {
-            return new JsonResponse(['error' => 'Consumer not found'], 404);
+            return new JsonResponse(['error' => 'Consumer not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $orderRepo = $em->getRepository(Order::class);
+        $records = $this->findFulfilledRecords($em, ['consumer' => $consumer]);
 
-        $fulfilledOrders = $orderRepo->createQueryBuilder('o')
-            ->where('o.consumer = :consumer')
-            ->andWhere('o.fulfilled_at IS NOT NULL')
-            ->setParameter('consumer', $consumer)
-            ->getQuery()
-            ->getResult();
-
-        $packagesSaved = count($fulfilledOrders);
-        $foodSavedKg = 0.0;
-        $moneySaved = 0.0;
-        foreach ($fulfilledOrders as $o) {
-            $pkg = $o->getPackage();
-            $foodSavedKg += $this->calculatePackageWeightKg($pkg);
-            $moneySaved += $this->calculateOrderSavingsLei($pkg);
-        }
-        $foodSavedKg = round($foodSavedKg, 1);
-        $co2SavedKg = round($foodSavedKg * 2.5, 1);
-        $mealsRescued = (int) round($foodSavedKg / 0.4);
-        $moneySaved = round($moneySaved, 2);
-
-        return new JsonResponse([
+        return new JsonResponse($this->computeTotals($records) + [
             'scope' => 'consumer',
             'consumerName' => trim(($consumer->getFirstName() ?? '') . ' ' . ($consumer->getLastName() ?? '')),
-            'packagesSaved' => $packagesSaved,
-            'foodSavedKg' => $foodSavedKg,
-            'co2SavedKg' => $co2SavedKg,
-            'mealsRescued' => $mealsRescued,
-            'moneySaved' => $moneySaved,
-            'treesEquivalent' => round($co2SavedKg / 22, 1),
         ]);
+    }
+
+    /**
+     * @return SaleRecord[]
+     */
+    private function findFulfilledRecords(EntityManagerInterface $em, array $criteria = []): array
+    {
+        return $em->getRepository(SaleRecord::class)->findBy(['status' => 'fulfilled'] + $criteria);
+    }
+
+    /**
+     * @param SaleRecord[] $records
+     */
+    private function computeTotals(array $records): array
+    {
+        $foodSavedKg = 0.0;
+        $moneySaved = 0.0;
+
+        foreach ($records as $r) {
+            $foodSavedKg += $this->recordWeightKg($r);
+
+            // Money saved is only known when the package had an original (pre-discount) price
+            $original = $r->getOriginalPrice();
+            if ($original !== null && $original > (float) $r->getPackagePrice()) {
+                $moneySaved += $original - (float) $r->getPackagePrice();
+            }
+        }
+
+        $co2SavedKg = $foodSavedKg * self::CO2_KG_PER_FOOD_KG;
+
+        return [
+            'packagesSaved' => count($records),
+            'foodSavedKg' => round($foodSavedKg, 1),
+            'co2SavedKg' => round($co2SavedKg, 1),
+            'mealsRescued' => (int) round($foodSavedKg / self::FOOD_KG_PER_MEAL),
+            'moneySaved' => round($moneySaved, 2),
+            'treesEquivalent' => round($co2SavedKg / self::CO2_KG_PER_TREE_PER_YEAR, 1),
+        ];
+    }
+
+    private function recordWeightKg(SaleRecord $record): float
+    {
+        $grams = $record->getWeightGrams();
+
+        return ($grams !== null && $grams > 0) ? $grams / 1000 : self::DEFAULT_ESTIMATED_WEIGHT_KG;
     }
 }

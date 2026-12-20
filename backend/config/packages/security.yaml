@@ -21,14 +21,6 @@ security:
             stateless: true
             custom_authenticator: App\Security\ApiTokenAuthenticator
 
-        main:
-            lazy: true
-            provider: app_user_provider
-            custom_authenticator: App\Security\LoginFormAuthenticator
-            logout:
-                path: app_logout
-                target: app_login
-
     # Note: Only the *first* matching rule is applied
     access_control:
         # API access control
@@ -42,22 +34,6 @@ security:
         - { path: ^/api/businesses/\d+$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api/impact/stats$, methods: [GET], roles: PUBLIC_ACCESS }
         - { path: ^/api, roles: IS_AUTHENTICATED_FULLY }
-
-        # Legacy web routes
-        - { path: ^/login$, roles: PUBLIC_ACCESS }
-        - { path: ^/register$, roles: PUBLIC_ACCESS }
-        - { path: ^/$, roles: PUBLIC_ACCESS }
-        - { path: ^/business$, roles: ROLE_ADMIN }
-        - { path: ^/business/new, roles: ROLE_ADMIN }
-        - { path: ^/business/delete, roles: ROLE_ADMIN }
-        - { path: ^/business-type, roles: ROLE_ADMIN }
-        - { path: ^/category, roles: ROLE_ADMIN }
-        - { path: ^/consumer$, roles: ROLE_ADMIN }
-        - { path: ^/business, roles: [ROLE_ADMIN, ROLE_BUSINESS] }
-        - { path: ^/consumer, roles: [ROLE_ADMIN, ROLE_CONSUMER] }
-        - { path: ^/order, roles: IS_AUTHENTICATED_FULLY }
-        - { path: ^/package, roles: IS_AUTHENTICATED_FULLY }
-        - { path: ^/profile, roles: IS_AUTHENTICATED_FULLY }
 
 when@test:
     security:

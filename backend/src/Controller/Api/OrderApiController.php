@@ -13,6 +13,7 @@ use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\UserRepository;
 use App\Service\EcoMailer;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -152,7 +153,12 @@ final class OrderApiController extends AbstractController
         $order->setConsumer($consumer);
 
         $entityManager->persist($order);
-        $entityManager->flush();
+        try {
+            $entityManager->flush();
+        } catch (UniqueConstraintViolationException) {
+            // Another customer reserved the same package at the same moment (unique package_id on orders)
+            return new JsonResponse(['error' => 'This package has already been ordered'], Response::HTTP_CONFLICT);
+        }
 
         $business = $package->getBusiness();
         $businessUser = $business ? $userRepository->findOneBy(['business' => $business]) : null;
@@ -163,11 +169,11 @@ final class OrderApiController extends AbstractController
         if ($clientUser) {
             $notifClient = new Notification();
             $notifClient->setUser($clientUser);
-            $notifClient->setTitle('Rezervare confirmată! 🎉');
+            $notifClient->setTitle('Reservation confirmed! 🎉');
             $notifClient->setMessage(sprintf(
-                'Ai rezervat cu succes pachetul "%s" de la "%s" pentru %s lei. Ridică-l până la ora %s!',
+                'You have reserved the package "%s" from "%s" for %s lei. Pick it up by %s!',
                 $package->getName(),
-                $business ? $business->getName() : 'Magazin',
+                $business ? $business->getName() : 'the store',
                 number_format($package->getPrice(), 2),
                 $limitTime
             ));
@@ -181,9 +187,9 @@ final class OrderApiController extends AbstractController
         if ($businessUser) {
             $notifBiz = new Notification();
             $notifBiz->setUser($businessUser);
-            $notifBiz->setTitle('Rezervare nouă primită! 📦');
+            $notifBiz->setTitle('New reservation received! 📦');
             $notifBiz->setMessage(sprintf(
-                'Clientul %s %s a rezervat pachetul "%s" (Comandă #%d, %s lei). Termen de ridicare: %s.',
+                'Customer %s %s reserved the package "%s" (Order #%d, %s lei). Pickup deadline: %s.',
                 $consumer->getFirstName(),
                 $consumer->getLastName(),
                 $package->getName(),
@@ -203,7 +209,7 @@ final class OrderApiController extends AbstractController
         if ($clientUser && $clientUser->getEmail()) {
             $ecoMailer->sendOrderCreatedConsumerEmail(
                 $clientUser->getEmail(),
-                $consumer->getFirstName() ?? 'Client',
+                $consumer->getFirstName() ?? 'Customer',
                 $order,
                 $limitTime
             );
@@ -213,7 +219,7 @@ final class OrderApiController extends AbstractController
         if ($businessUser && $businessUser->getEmail()) {
             $ecoMailer->sendOrderCreatedBusinessEmail(
                 $businessUser->getEmail(),
-                $business?->getName() ?? 'Magazin',
+                $business?->getName() ?? 'the store',
                 trim(($consumer->getFirstName() ?? '') . ' ' . ($consumer->getLastName() ?? '')),
                 $order,
                 $limitTime
@@ -246,19 +252,15 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'Access denied'], Response::HTTP_FORBIDDEN);
         }
 
+        if ($order->isFulfilled()) {
+            return new JsonResponse(['error' => 'A fulfilled order can no longer be cancelled.'], Response::HTTP_CONFLICT);
+        }
+
         $package = $order->getPackage();
         $business = $package?->getBusiness();
 
         if ($package && $business) {
-            $record = new SaleRecord();
-            $record->setBusiness($business);
-            $record->setPackageName($package->getName());
-            $record->setPackagePrice($package->getPrice());
-            $record->setCategoryName($package->getCategory()?->getName());
-            $record->setOrderedAt($order->getCreatedAt());
-            $record->setFulfilledAt(new \DateTimeImmutable());
-            $record->setStatus('cancelled');
-            $entityManager->persist($record);
+            $entityManager->persist(SaleRecord::fromOrder($order, 'cancelled'));
         }
 
         // 1. Notification for Client
@@ -266,11 +268,11 @@ final class OrderApiController extends AbstractController
         if ($clientUser) {
             $notif = new Notification();
             $notif->setUser($clientUser);
-            $notif->setTitle('Rezervare anulată ⚠️');
+            $notif->setTitle('Reservation cancelled ⚠️');
             $notif->setMessage(sprintf(
-                'Rezervarea ta pentru pachetul "%s" de la "%s" a fost anulată.',
-                $package ? $package->getName() : 'Pachet',
-                $business ? $business->getName() : 'Magazin'
+                'Your reservation for the package "%s" from "%s" has been cancelled.',
+                $package ? $package->getName() : 'Package',
+                $business ? $business->getName() : 'the store'
             ));
             $notif->setType('reservation_cancelled');
             $notif->setRelatedOrderId($order->getId());
@@ -282,11 +284,13 @@ final class OrderApiController extends AbstractController
         if ($businessUser && (!$user || $user->getId() !== $businessUser->getId())) {
             $notifBiz = new Notification();
             $notifBiz->setUser($businessUser);
-            $notifBiz->setTitle('Rezervare anulată de client ⚠️');
+            $notifBiz->setTitle($isAdmin && !$isConsumerOwner
+                ? 'Reservation cancelled by an administrator ⚠️'
+                : 'Reservation cancelled by the customer ⚠️');
             $notifBiz->setMessage(sprintf(
-                'Rezervarea #%d pentru pachetul "%s" a fost anulată.',
+                'Reservation #%d for the package "%s" has been cancelled.',
                 $order->getId(),
-                $package ? $package->getName() : 'Pachet'
+                $package ? $package->getName() : 'Package'
             ));
             $notifBiz->setType('reservation_cancelled');
             $notifBiz->setRelatedOrderId($order->getId());
@@ -294,9 +298,9 @@ final class OrderApiController extends AbstractController
         }
 
         $orderId = $order->getId();
-        $packageName = $package?->getName() ?? 'Pachet';
-        $storeName = $business?->getName() ?? 'Magazin';
-        $consumerFirstName = $order->getConsumer()?->getFirstName() ?? 'Client';
+        $packageName = $package?->getName() ?? 'Package';
+        $storeName = $business?->getName() ?? 'the store';
+        $consumerFirstName = $order->getConsumer()?->getFirstName() ?? 'Customer';
 
         $entityManager->remove($order);
         $entityManager->flush();
@@ -354,28 +358,19 @@ final class OrderApiController extends AbstractController
         }
 
         $package = $order->getPackage();
-        $record = new SaleRecord();
-        $record->setBusiness($package->getBusiness());
-        $record->setPackageName($package->getName());
-        $record->setPackagePrice($package->getPrice());
-        $record->setCategoryName($package->getCategory()?->getName());
-        $record->setOrderedAt($order->getCreatedAt());
-        $record->setFulfilledAt(new \DateTimeImmutable());
-        $record->setStatus('fulfilled');
-
-        $entityManager->persist($record);
         $order->setFulfilledAt(new \DateTimeImmutable());
+        $entityManager->persist(SaleRecord::fromOrder($order, 'fulfilled'));
 
         // In-App Notification for Client
         $consumerUser = $order->getConsumer()?->getUser();
         if ($consumerUser) {
             $notif = new Notification();
             $notif->setUser($consumerUser);
-            $notif->setTitle('Comandă finalizată cu succes! 🌿');
+            $notif->setTitle('Order completed! 🌿');
             $notif->setMessage(sprintf(
-                'Ai ridicat pachetul "%s" de la "%s". Îți mulțumim că ajuți la reducerea risipei alimentare!',
+                'You picked up the package "%s" from "%s". Thank you for helping reduce food waste!',
                 $package->getName(),
-                $package->getBusiness()?->getName() ?? 'Magazin'
+                $package->getBusiness()?->getName() ?? 'the store'
             ));
             $notif->setType('order_fulfilled');
             $notif->setRelatedOrderId($order->getId());
@@ -388,7 +383,7 @@ final class OrderApiController extends AbstractController
         if ($consumerUser && $consumerUser->getEmail()) {
             $ecoMailer->sendOrderFulfilledEmail(
                 $consumerUser->getEmail(),
-                $order->getConsumer()?->getFirstName() ?? 'Client',
+                $order->getConsumer()?->getFirstName() ?? 'Customer',
                 $order
             );
         }

@@ -23,11 +23,13 @@ import CategoriesPage from './pages/CategoriesPage';
 import BusinessTypesPage from './pages/BusinessTypesPage';
 import ImpactPage from './pages/ImpactPage';
 
+// `role` may be a single role or a list of roles (any of them grants access)
 function ProtectedRoute({ children, role }) {
   const { user, isAuthenticated, loading } = useAuth();
   if (loading) return <div style={{ textAlign: 'center', padding: '50px' }}>Loading...</div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  if (role && !user?.roles?.includes(role)) {
+  const allowed = role ? (Array.isArray(role) ? role : [role]) : null;
+  if (allowed && !allowed.some((r) => user?.roles?.includes(r))) {
     return <Navigate to="/packages" replace />;
   }
   return children;
@@ -51,7 +53,7 @@ function AppContent() {
             <Route
               path="/packages/new"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute role="ROLE_BUSINESS">
                   <PackageFormPage />
                 </ProtectedRoute>
               }
@@ -59,7 +61,7 @@ function AppContent() {
             <Route
               path="/packages/:id/edit"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute role={['ROLE_BUSINESS', 'ROLE_ADMIN']}>
                   <PackageFormPage />
                 </ProtectedRoute>
               }
@@ -71,7 +73,7 @@ function AppContent() {
             <Route
               path="/businesses/:id/dashboard"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute role={['ROLE_BUSINESS', 'ROLE_ADMIN']}>
                   <BusinessDashboardPage />
                 </ProtectedRoute>
               }
@@ -84,7 +86,14 @@ function AppContent() {
                 </ProtectedRoute>
               }
             />
-            <Route path="/businesses/:id/stats" element={<BusinessStatsPage />} />
+            <Route
+              path="/businesses/:id/stats"
+              element={
+                <ProtectedRoute role={['ROLE_BUSINESS', 'ROLE_ADMIN']}>
+                  <BusinessStatsPage />
+                </ProtectedRoute>
+              }
+            />
 
             {/* Impact */}
             <Route path="/impact" element={<ImpactPage />} />

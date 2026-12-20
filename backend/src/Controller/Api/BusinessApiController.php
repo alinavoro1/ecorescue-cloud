@@ -11,6 +11,7 @@ use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\SaleRecordRepository;
 use App\Repository\UserRepository;
+use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -109,6 +110,25 @@ final class BusinessApiController extends AbstractController
             return new JsonResponse(['error' => 'All business details are required.'], Response::HTTP_BAD_REQUEST);
         }
 
+        $validationError = $this->validateBusinessFields($name, $city, $street, $houseNumber, $phoneNumber);
+        if ($validationError) {
+            return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
+        }
+
+        // The login account is optional, but if one field is given both are needed
+        if ($email !== '' || $password !== '') {
+            $accountError = InputValidator::first(
+                InputValidator::email($email),
+                InputValidator::password($password),
+            );
+            if ($accountError) {
+                return new JsonResponse(['error' => $accountError], Response::HTTP_BAD_REQUEST);
+            }
+            if ($userRepository->findOneBy(['email' => $email])) {
+                return new JsonResponse(['error' => 'Email is already in use.'], Response::HTTP_CONFLICT);
+            }
+        }
+
         $businessType = $businessTypeRepository->find($typeId);
         if (!$businessType) {
             return new JsonResponse(['error' => 'Business type not found.'], Response::HTTP_BAD_REQUEST);
@@ -123,11 +143,8 @@ final class BusinessApiController extends AbstractController
         $business->setBusinessType($businessType);
         $entityManager->persist($business);
 
-        // Optional initial user creation
-        if ($email && $password) {
-            if ($userRepository->findOneBy(['email' => $email])) {
-                return new JsonResponse(['error' => 'Email is already in use.'], Response::HTTP_BAD_REQUEST);
-            }
+        // Optional initial user creation (already validated above)
+        if ($email !== '' && $password !== '') {
             $user = new User();
             $user->setEmail($email);
             $user->setRoles(['ROLE_BUSINESS']);
@@ -169,8 +186,16 @@ final class BusinessApiController extends AbstractController
             return new JsonResponse(['error' => 'Email and password are required.'], Response::HTTP_BAD_REQUEST);
         }
 
+        $accountError = InputValidator::first(
+            InputValidator::email($email),
+            InputValidator::password($password),
+        );
+        if ($accountError) {
+            return new JsonResponse(['error' => $accountError], Response::HTTP_BAD_REQUEST);
+        }
+
         if ($userRepository->findOneBy(['email' => $email])) {
-            return new JsonResponse(['error' => 'Email is already in use.'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'Email is already in use.'], Response::HTTP_CONFLICT);
         }
 
         $user = new User();
@@ -206,11 +231,28 @@ final class BusinessApiController extends AbstractController
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
-        if (!empty($data['name'])) $business->setName($data['name']);
-        if (!empty($data['city'])) $business->setCity($data['city']);
-        if (!empty($data['street'])) $business->setStreet($data['street']);
-        if (!empty($data['houseNumber'])) $business->setHouseNumber($data['houseNumber']);
-        if (!empty($data['phoneNumber'])) $business->setPhoneNumber($data['phoneNumber']);
+
+        // Empty fields keep their current value
+        $name = trim((string) ($data['name'] ?? '')) ?: $business->getName();
+        $city = trim((string) ($data['city'] ?? '')) ?: $business->getCity();
+        $street = trim((string) ($data['street'] ?? '')) ?: $business->getStreet();
+        $houseNumber = trim((string) ($data['houseNumber'] ?? '')) ?: $business->getHouseNumber();
+        $phoneNumber = trim((string) ($data['phoneNumber'] ?? ''));
+
+        $validationError = $this->validateBusinessFields(
+            $name, $city, $street, $houseNumber, $phoneNumber !== '' ? $phoneNumber : null
+        );
+        if ($validationError) {
+            return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
+        }
+
+        $business->setName($name);
+        $business->setCity($city);
+        $business->setStreet($street);
+        $business->setHouseNumber($houseNumber);
+        if ($phoneNumber !== '') {
+            $business->setPhoneNumber($phoneNumber);
+        }
 
         if (!empty($data['businessTypeId'])) {
             $type = $businessTypeRepository->find((int) $data['businessTypeId']);
@@ -399,6 +441,10 @@ final class BusinessApiController extends AbstractController
             ->getQuery()
             ->getResult();
 
+        // A fulfilled order also has a matching "fulfilled" sale record (same package name and order time).
+        // We keep the order row (it has the customer details) and skip the duplicate sale record below.
+        $fulfilledOrderKeys = [];
+
         foreach ($activeOrders as $o) {
             $pkg = $o->getPackage();
             $limitTime = $o->getCreatedAt()?->modify('+2 hours');
@@ -407,15 +453,20 @@ final class BusinessApiController extends AbstractController
 
             $status = $isFulfilled ? 'fulfilled' : ($isOngoing ? 'ongoing' : 'expired');
 
+            if ($isFulfilled) {
+                $key = ($pkg?->getName() ?? '') . '|' . $o->getCreatedAt()?->getTimestamp();
+                $fulfilledOrderKeys[$key] = ($fulfilledOrderKeys[$key] ?? 0) + 1;
+            }
+
             $consumer = $o->getConsumer();
             $reservationHistory[] = [
                 'id' => $o->getId(),
                 'type' => 'order',
                 'packageId' => $pkg?->getId(),
-                'packageName' => $pkg?->getName() ?? 'Pachet',
+                'packageName' => $pkg?->getName() ?? 'Package',
                 'packagePrice' => $pkg ? (float) $pkg->getPrice() : 0.0,
                 'consumerId' => $consumer?->getId(),
-                'consumerName' => $consumer ? ($consumer->getFirstName() . ' ' . $consumer->getLastName()) : 'Client',
+                'consumerName' => $consumer ? ($consumer->getFirstName() . ' ' . $consumer->getLastName()) : 'Customer',
                 'consumerPhone' => $consumer?->getPhoneNumber(),
                 'createdAt' => $o->getCreatedAt()?->format(\DateTimeInterface::ATOM),
                 'limitTime' => $limitTime?->format(\DateTimeInterface::ATOM),
@@ -435,6 +486,13 @@ final class BusinessApiController extends AbstractController
             if ($sr->getStatus() === 'fulfilled') {
                 $totalFulfilledSales++;
                 $totalRevenue += $sr->getPackagePrice();
+
+                // Already listed above as a fulfilled order
+                $key = $sr->getPackageName() . '|' . $sr->getOrderedAt()?->getTimestamp();
+                if (($fulfilledOrderKeys[$key] ?? 0) > 0) {
+                    $fulfilledOrderKeys[$key]--;
+                    continue;
+                }
             }
 
             $reservationHistory[] = [
@@ -442,7 +500,7 @@ final class BusinessApiController extends AbstractController
                 'type' => 'sale_record',
                 'packageName' => $sr->getPackageName(),
                 'packagePrice' => (float) $sr->getPackagePrice(),
-                'consumerName' => 'Client',
+                'consumerName' => 'Customer',
                 'consumerPhone' => null,
                 'createdAt' => $sr->getOrderedAt()?->format(\DateTimeInterface::ATOM),
                 'fulfilledAt' => $sr->getFulfilledAt()?->format(\DateTimeInterface::ATOM),
@@ -451,6 +509,9 @@ final class BusinessApiController extends AbstractController
                 'canCancel' => false,
             ];
         }
+
+        // Newest first, regardless of whether the row comes from an order or a sale record
+        usort($reservationHistory, fn ($a, $b) => strcmp($b['createdAt'] ?? '', $a['createdAt'] ?? ''));
 
         return new JsonResponse([
             'business' => $this->serializeBusiness($business),
@@ -468,7 +529,7 @@ final class BusinessApiController extends AbstractController
 
     public function serializeBusiness(Business $b): array
     {
-        return [
+        $data = [
             'id' => $b->getId(),
             'name' => $b->getName(),
             'city' => $b->getCity(),
@@ -479,8 +540,41 @@ final class BusinessApiController extends AbstractController
                 'id' => $b->getBusinessType()?->getId(),
                 'name' => $b->getBusinessType()?->getName(),
             ],
-            'userEmail' => $b->getUser()?->getEmail(),
         ];
+
+        // Login details are private: only admins and the business owner may see them
+        if ($this->canSeePrivateDetails($b)) {
+            $data['hasAccount'] = $b->getUser() !== null;
+            $data['userEmail'] = $b->getUser()?->getEmail();
+        }
+
+        return $data;
+    }
+
+    /**
+     * Limits match the database columns. Pass null as phone to skip that check.
+     */
+    private function validateBusinessFields(string $name, string $city, string $street, string $houseNumber, ?string $phoneNumber): ?string
+    {
+        return InputValidator::first(
+            InputValidator::text('Business name', $name, 50),
+            InputValidator::text('City', $city, 50),
+            InputValidator::text('Street', $street, 255),
+            InputValidator::text('House number', $houseNumber, 10),
+            $phoneNumber !== null ? InputValidator::phone($phoneNumber) : null,
+        );
+    }
+
+    private function canSeePrivateDetails(Business $b): bool
+    {
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+
+        /** @var User|null $user */
+        $user = $this->getUser();
+
+        return $user?->getBusiness() !== null && $user->getBusiness()->getId() === $b->getId();
     }
 }
 

@@ -90,6 +90,8 @@ class PresentationFixture extends Fixture
             $order->setConsumer($consumer);
             $order->setFulfilledAt(new \DateTimeImmutable(sprintf('- %d days', $i + 1)));
             $manager->persist($order);
+            // Same as the real flow: fulfilling an order always creates a sale record
+            $manager->persist(SaleRecord::fromOrder($order, 'fulfilled'));
         }
 
         

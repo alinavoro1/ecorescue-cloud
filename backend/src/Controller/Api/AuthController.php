@@ -6,6 +6,7 @@ use App\Entity\Consumer;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Service\EcoMailer;
+use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -65,6 +66,17 @@ final class AuthController extends AbstractController
 
         if (!$email || !$password || !$firstName || !$lastName || !$phoneNumber) {
             return new JsonResponse(['error' => 'All fields are required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $validationError = InputValidator::first(
+            InputValidator::email($email),
+            InputValidator::password($password),
+            InputValidator::text('First name', $firstName, 50),
+            InputValidator::text('Last name', $lastName, 50),
+            InputValidator::phone($phoneNumber),
+        );
+        if ($validationError) {
+            return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
         }
 
         if ($userRepository->findOneBy(['email' => $email])) {
@@ -147,52 +159,62 @@ final class AuthController extends AbstractController
         $emailChanged = $newEmail && strtolower($newEmail) !== strtolower($user->getEmail());
         $passwordChanged = !empty($newPassword);
 
+        $firstName = trim((string) ($data['firstName'] ?? ''));
+        $lastName = trim((string) ($data['lastName'] ?? ''));
+        $phoneNumber = trim((string) ($data['phoneNumber'] ?? ''));
+
+        // Validate everything before changing anything
+        $validationError = InputValidator::first(
+            $emailChanged ? InputValidator::email($newEmail) : null,
+            $passwordChanged ? InputValidator::password($newPassword) : null,
+            $firstName !== '' ? InputValidator::text('First name', $firstName, 50) : null,
+            $lastName !== '' ? InputValidator::text('Last name', $lastName, 50) : null,
+            $phoneNumber !== '' ? InputValidator::phone($phoneNumber) : null,
+        );
+        if ($validationError) {
+            return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
+        }
+
         // Require current password when altering email or password
         if ($emailChanged || $passwordChanged) {
             if (empty($currentPassword)) {
-                return new JsonResponse(['error' => 'Parola curentă este obligatorie pentru a modifica emailul sau parola.'], Response::HTTP_BAD_REQUEST);
+                return new JsonResponse(['error' => 'Your current password is required to change your email or password.'], Response::HTTP_BAD_REQUEST);
             }
             if (!$passwordHasher->isPasswordValid($user, $currentPassword)) {
-                return new JsonResponse(['error' => 'Parola curentă introdusă este incorectă.'], Response::HTTP_BAD_REQUEST);
+                return new JsonResponse(['error' => 'The current password you entered is incorrect.'], Response::HTTP_BAD_REQUEST);
             }
         }
 
         if ($emailChanged) {
-            if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
-                return new JsonResponse(['error' => 'Formatul adresei de email este invalid.'], Response::HTTP_BAD_REQUEST);
-            }
             $existing = $userRepository->findOneBy(['email' => $newEmail]);
             if ($existing && $existing->getId() !== $user->getId()) {
-                return new JsonResponse(['error' => 'Un alt cont folosește deja această adresă de email.'], Response::HTTP_CONFLICT);
+                return new JsonResponse(['error' => 'Another account already uses this email address.'], Response::HTTP_CONFLICT);
             }
             $user->setEmail($newEmail);
         }
 
         if ($passwordChanged) {
-            if (strlen($newPassword) < 6) {
-                return new JsonResponse(['error' => 'Noua parolă trebuie să aibă cel puțin 6 caractere.'], Response::HTTP_BAD_REQUEST);
-            }
             $user->setPassword($passwordHasher->hashPassword($user, $newPassword));
         }
 
         // Allow consumer attributes update if applicable
         $consumer = $user->getConsumer();
         if ($consumer) {
-            if (isset($data['firstName']) && trim($data['firstName']) !== '') {
-                $consumer->setFirstName(trim($data['firstName']));
+            if ($firstName !== '') {
+                $consumer->setFirstName($firstName);
             }
-            if (isset($data['lastName']) && trim($data['lastName']) !== '') {
-                $consumer->setLastName(trim($data['lastName']));
+            if ($lastName !== '') {
+                $consumer->setLastName($lastName);
             }
-            if (isset($data['phoneNumber']) && trim($data['phoneNumber']) !== '') {
-                $consumer->setPhoneNumber(trim($data['phoneNumber']));
+            if ($phoneNumber !== '') {
+                $consumer->setPhoneNumber($phoneNumber);
             }
         }
 
         $entityManager->flush();
 
         return new JsonResponse([
-            'message' => 'Profilul a fost actualizat cu succes!',
+            'message' => 'Your profile has been updated successfully!',
             'user' => $this->serializeUser($user),
         ]);
     }

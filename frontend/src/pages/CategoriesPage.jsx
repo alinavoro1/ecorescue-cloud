@@ -33,7 +33,7 @@ export default function CategoriesPage() {
       setShowCreate(false);
       fetchCategories();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to create category' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to create category' });
     }
   };
 
@@ -46,15 +46,15 @@ export default function CategoriesPage() {
       setEditName('');
       fetchCategories();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update category' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update category' });
     }
   };
 
   const handleDelete = async (id) => {
     const confirmed = await showConfirm({
-      title: 'Ștergere categorie',
-      message: 'Sigur doriți să ștergeți această categorie?',
-      confirmText: 'Șterge',
+      title: 'Delete category',
+      message: 'Are you sure you want to delete this category?',
+      confirmText: 'Delete',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -63,7 +63,7 @@ export default function CategoriesPage() {
       if (viewingCategory?.id === id) setViewingCategory(null);
       fetchCategories();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete category' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete category' });
     }
   };
 

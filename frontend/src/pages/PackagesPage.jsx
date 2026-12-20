@@ -193,10 +193,10 @@ export default function PackagesPage() {
         });
       }
       setShowPrefModal(false);
-      notify('success', 'Preferințele au fost actualizate! Se afișează doar produsele selectate.');
+      notify('success', 'Preferences updated! Only the selected categories are shown.');
       fetchPackages();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update preferences' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update preferences' });
     }
   };
 
@@ -220,7 +220,7 @@ export default function PackagesPage() {
         await api.put('/api/consumer/profile', { preferredCategoryIds: updated, preferredCategories: updated });
       } catch {}
     }
-    notify('success', 'Categoria a fost eliminată din preferințe.');
+    notify('success', 'The category has been removed from your preferences.');
   };
 
   const clearAllPreferences = async () => {
@@ -231,7 +231,7 @@ export default function PackagesPage() {
         await api.put('/api/consumer/profile', { preferredCategoryIds: [], preferredCategories: [] });
       } catch {}
     }
-    notify('success', 'Toate preferințele au fost resetate.');
+    notify('success', 'All preferences have been reset.');
   };
 
   const handleOrder = async (pkgId) => {
@@ -240,9 +240,9 @@ export default function PackagesPage() {
       return;
     }
     const confirmed = await showConfirm({
-      title: 'Confirmare rezervare',
-      message: 'Confirmați rezervarea acestui pachet?',
-      confirmText: 'Rezervă pachetul',
+      title: 'Confirm reservation',
+      message: 'Do you want to reserve this package?',
+      confirmText: 'Reserve package',
       variant: 'primary',
     });
     if (!confirmed) return;
@@ -258,9 +258,9 @@ export default function PackagesPage() {
 
   const handleDelete = async (pkgId) => {
     const confirmed = await showConfirm({
-      title: 'Ștergere pachet',
-      message: 'Sigur doriți să ștergeți acest pachet?',
-      confirmText: 'Șterge',
+      title: 'Delete package',
+      message: 'Are you sure you want to delete this package?',
+      confirmText: 'Delete',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -288,7 +288,7 @@ export default function PackagesPage() {
 
   const renderPackageCard = (pkg, isExpired = false) => {
     const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
-    const canManage = isBusiness && user?.business?.id === pkg.business?.id;
+    const canManage = isAdmin || (isBusiness && user?.business?.id === pkg.business?.id);
 
     return (
       <div key={pkg.id} className="eco-package-card">
@@ -362,7 +362,8 @@ export default function PackagesPage() {
               </>
             )}
 
-            {(!isBusiness || isConsumer) && !pkg.isOrdered && (
+            {/* Only consumers can order; guests are sent to the login page */}
+            {(isConsumer || !isAuthenticated) && !pkg.isOrdered && !isExpired && (
               <button
                 type="button"
                 onClick={() => handleOrder(pkg.id)}
@@ -551,7 +552,7 @@ export default function PackagesPage() {
               padding: '0 4px',
               lineHeight: 1,
             }}
-            title="Închide"
+            title="Close"
           >
             ✕
           </button>

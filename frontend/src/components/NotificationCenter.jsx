@@ -94,7 +94,7 @@ export default function NotificationCenter() {
           fontSize: '1.25rem',
           borderRadius: '8px',
         }}
-        title="Notificări"
+        title="Notifications"
       >
         <span><i className="bi bi-bell-fill" style={{ fontSize: '1.1rem' }}></i></span>
         {unreadCount > 0 && (
@@ -148,7 +148,7 @@ export default function NotificationCenter() {
             }}
           >
             <div style={{ fontWeight: 800, fontSize: '15px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span><i className="bi bi-bell-fill" style={{ fontSize: '1.1rem' }}></i></span> Notificări {unreadCount > 0 && <span className="badge badge-amber">{unreadCount} noi</span>}
+              <span><i className="bi bi-bell-fill" style={{ fontSize: '1.1rem' }}></i></span> Notifications {unreadCount > 0 && <span className="badge badge-amber">{unreadCount} new</span>}
             </div>
 
             {unreadCount > 0 && (
@@ -165,7 +165,7 @@ export default function NotificationCenter() {
                   padding: 0,
                 }}
               >
-                Marchează citite
+                Mark all as read
               </button>
             )}
           </div>
@@ -202,14 +202,14 @@ export default function NotificationCenter() {
                       {n.message}
                     </div>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '5px' }}>
-                      {n.createdAt ? new Date(n.createdAt).toLocaleString('ro-RO', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                      {n.createdAt ? new Date(n.createdAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : ''}
                     </div>
                   </div>
                 </div>
               ))
             ) : (
               <div style={{ padding: '30px 20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                Nu aveți nicio notificare momentan.
+                You have no notifications at the moment.
               </div>
             )}
           </div>

@@ -33,7 +33,7 @@ export default function BusinessTypesPage() {
       setShowCreate(false);
       fetchBusinessTypes();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to create business type' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to create business type' });
     }
   };
 
@@ -46,15 +46,15 @@ export default function BusinessTypesPage() {
       setEditName('');
       fetchBusinessTypes();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update business type' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update business type' });
     }
   };
 
   const handleDelete = async (id) => {
     const confirmed = await showConfirm({
-      title: 'Ștergere tip',
-      message: 'Sigur doriți să ștergeți acest tip de business?',
-      confirmText: 'Șterge',
+      title: 'Delete business type',
+      message: 'Are you sure you want to delete this business type?',
+      confirmText: 'Delete',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -63,7 +63,7 @@ export default function BusinessTypesPage() {
       if (viewingType?.id === id) setViewingType(null);
       fetchBusinessTypes();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete business type' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete business type' });
     }
   };
 

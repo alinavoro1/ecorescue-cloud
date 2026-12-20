@@ -7,7 +7,7 @@ import { useDialog } from '../context/DialogContext';
 export default function PackageDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated, isBusiness, isConsumer, isAdmin } = useAuth();
+  const { user, isAuthenticated, isBusiness, isConsumer, isAdmin, updateCurrentUser } = useAuth();
   const { showConfirm, showAlert } = useDialog();
 
   const [pkg, setPkg] = useState(null);
@@ -20,9 +20,8 @@ export default function PackageDetailPage() {
     try {
       const res = await api.get(`/api/packages/${id}`);
       setPkg(res.data);
-      if (res.data.isFavoriteBusiness) {
-        setIsFavorite(true);
-      }
+      const favIds = (user?.consumer?.favoriteBusinessIds || []).map(Number);
+      setIsFavorite(favIds.includes(Number(res.data.business?.id)));
     } catch (err) {
       setError(err.response?.data?.error || 'Package not found');
     } finally {
@@ -40,9 +39,9 @@ export default function PackageDetailPage() {
       return;
     }
     const confirmed = await showConfirm({
-      title: 'Confirmare rezervare',
-      message: `Confirmați rezervarea pentru pachetul "${pkg?.name}"?`,
-      confirmText: 'Rezervă pachetul',
+      title: 'Confirm reservation',
+      message: `Do you want to reserve the package "${pkg?.name}"?`,
+      confirmText: 'Reserve package',
       variant: 'primary',
     });
     if (!confirmed) return;
@@ -51,15 +50,15 @@ export default function PackageDetailPage() {
       await api.post('/api/orders', { packageId: pkg.id });
       navigate('/orders');
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to place order.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to place order.' });
     }
   };
 
   const handleDelete = async () => {
     const confirmed = await showConfirm({
-      title: 'Ștergere pachet',
-      message: 'Sigur doriți să ștergeți acest pachet?',
-      confirmText: 'Șterge',
+      title: 'Delete package',
+      message: 'Are you sure you want to delete this package?',
+      confirmText: 'Delete',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -67,17 +66,31 @@ export default function PackageDetailPage() {
       await api.delete(`/api/packages/${id}`);
       navigate('/packages');
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete package.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete package.' });
     }
   };
 
   const handleToggleFavorite = async () => {
     if (!pkg?.business?.id) return;
     try {
-      await api.post(`/api/consumers/favorite/${pkg.business.id}`);
-      setIsFavorite(!isFavorite);
+      const res = await api.post(`/api/consumer/favorites/${pkg.business.id}`);
+      const added = res.data?.status === 'added';
+      setIsFavorite(added);
+
+      // Keep the cached user in sync so other pages see the updated favorites
+      if (user?.consumer) {
+        const businessId = Number(pkg.business.id);
+        const current = (user.consumer.favoriteBusinessIds || []).map(Number).filter((bid) => bid !== businessId);
+        updateCurrentUser({
+          ...user,
+          consumer: {
+            ...user.consumer,
+            favoriteBusinessIds: added ? [...current, businessId] : current,
+          },
+        });
+      }
     } catch (err) {
-      console.error(err);
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Could not update favorites.' });
     }
   };
 
@@ -95,6 +108,8 @@ export default function PackageDetailPage() {
 
   const photoUrl = pkg.photo ? (pkg.photo.startsWith('http') ? pkg.photo : `${API_BASE_URL}${pkg.photo}`) : null;
   const isOwner = isBusiness && user?.business?.id === pkg.business?.id;
+  // Packages are available for 24 hours after being published
+  const isExpired = pkg.createdAt ? Date.now() - new Date(pkg.createdAt).getTime() > 24 * 60 * 60 * 1000 : false;
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
@@ -254,7 +269,7 @@ export default function PackageDetailPage() {
           </div>
 
           <div className="eco-detail-actions">
-            {isConsumer && !pkg.isOrdered && (
+            {(isConsumer || !isAuthenticated) && !pkg.isOrdered && !isExpired && (
               <button
                 type="button"
                 onClick={handleOrder}
@@ -264,7 +279,7 @@ export default function PackageDetailPage() {
               </button>
             )}
 
-            {isOwner && !pkg.isOrdered && (
+            {(isOwner || isAdmin) && !pkg.isOrdered && !isExpired && (
               <>
                 <Link to={`/packages/${pkg.id}/edit`} className="eco-btn eco-btn-ghost">
                   Edit

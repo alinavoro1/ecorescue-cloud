@@ -51,13 +51,13 @@ export default function ConsumerDetailPage() {
         email: accountEmail.trim(),
         password: accountPassword,
       });
-      notify('success', 'Contul a fost creat cu succes! Credențialele sunt acum active.');
+      notify('success', 'The account has been created! The credentials are now active.');
       setShowAccountModal(false);
       setAccountEmail('');
       setAccountPassword('');
       fetchConsumer();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'A apărut o eroare la crearea contului.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'An error occurred while creating the account.' });
     } finally {
       setCreatingAccount(false);
     }
@@ -66,7 +66,7 @@ export default function ConsumerDetailPage() {
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
-        Se încarcă detaliile utilizatorului...
+        Loading customer details...
       </div>
     );
   }
@@ -75,10 +75,10 @@ export default function ConsumerDetailPage() {
     return (
       <div style={{ maxWidth: '600px', margin: '40px auto', textAlign: 'center' }}>
         <div className="eco-card" style={{ padding: '30px' }}>
-          <h2 style={{ color: '#ef4444' }}>Eroare</h2>
-          <p>{error || 'Utilizatorul nu a fost găsit.'}</p>
+          <h2 style={{ color: '#ef4444' }}>Error</h2>
+          <p>{error || 'Customer not found.'}</p>
           <Link to="/consumers" className="eco-btn eco-btn-outline">
-            ← Înapoi la lista de utilizatori
+            ← Back to the customer list
           </Link>
         </div>
       </div>
@@ -93,7 +93,7 @@ export default function ConsumerDetailPage() {
           to="/consumers"
           style={{ textDecoration: 'none', color: 'var(--text-muted)', fontSize: '14px', fontWeight: 600 }}
         >
-          ← Înapoi la Consumatori
+          ← Back to Customers
         </Link>
       </div>
 
@@ -117,7 +117,7 @@ export default function ConsumerDetailPage() {
             <span className="badge badge-purple">Consumer #{consumer.id}</span>
           </div>
           <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: '14px' }}>
-            Detalii cont, comenzi și preferințe client
+            Account details, orders and customer preferences
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export default function ConsumerDetailPage() {
                 ✓ Cont Activ: {consumer.email}
               </span>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Credențiale configurate (nu pot fi modificate de admin)
+                Credentials set (they cannot be changed by the admin)
               </div>
             </div>
           ) : (
@@ -157,7 +157,7 @@ export default function ConsumerDetailPage() {
                 className="eco-btn eco-btn-primary"
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
               >
-                <span>🔑</span> Adaugă Credențiale (Email & Parolă)
+                <span>🔑</span> Add Credentials (Email & Password)
               </button>
             )
           )}
@@ -197,24 +197,24 @@ export default function ConsumerDetailPage() {
         <div className="col-12 col-md-6">
           <div className="eco-card" style={{ padding: '22px', height: '100%' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, marginBottom: '16px' }}>
-              📋 Date Personale
+              📋 Personal Details
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '14px' }}>
               <div>
-                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Prenume:</span>
+                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>First name:</span>
                 <strong>{consumer.firstName}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Nume:</span>
+                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Last name:</span>
                 <strong>{consumer.lastName}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Telefon:</span>
+                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Phone:</span>
                 <strong>{consumer.phoneNumber || '–'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Email Autentificare:</span>
-                <strong>{consumer.email || <span style={{ color: '#f59e0b', fontStyle: 'italic' }}>Fără cont asociat</span>}</strong>
+                <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '12px' }}>Login email:</span>
+                <strong>{consumer.email || <span style={{ color: '#f59e0b', fontStyle: 'italic' }}>No linked account</span>}</strong>
               </div>
             </div>
           </div>
@@ -224,7 +224,7 @@ export default function ConsumerDetailPage() {
         <div className="col-12 col-md-6">
           <div className="eco-card" style={{ padding: '22px', height: '100%' }}>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, marginBottom: '14px' }}>
-              🏷️ Preferințe Alimentare
+              🏷️ Food Preferences
             </h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '18px' }}>
               {consumer.preferredCategories?.length > 0 ? (
@@ -246,13 +246,13 @@ export default function ConsumerDetailPage() {
                 ))
               ) : (
                 <span style={{ color: 'var(--text-muted)', fontSize: '13px', fontStyle: 'italic' }}>
-                  Nicio preferință salvată
+                  No saved preferences
                 </span>
               )}
             </div>
 
             <h3 style={{ fontSize: '1.1rem', fontWeight: 800, marginBottom: '14px' }}>
-              ⭐ Magazine Favorite
+              ⭐ Favorite Businesses
             </h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {consumer.favoriteBusinesses?.length > 0 ? (
@@ -274,7 +274,7 @@ export default function ConsumerDetailPage() {
                 ))
               ) : (
                 <span style={{ color: 'var(--text-muted)', fontSize: '13px', fontStyle: 'italic' }}>
-                  Niciun magazin favorit
+                  No favorite businesses
                 </span>
               )}
             </div>
@@ -285,7 +285,7 @@ export default function ConsumerDetailPage() {
       {/* Orders Table */}
       <div className="eco-card" style={{ padding: '24px' }}>
         <h3 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span>📦</span> Istoric Comenzi ({consumer.orders?.length || 0})
+          <span>📦</span> Order History ({consumer.orders?.length || 0})
         </h3>
 
         {consumer.orders?.length > 0 ? (
@@ -293,11 +293,11 @@ export default function ConsumerDetailPage() {
             <table className="eco-table">
               <thead>
                 <tr>
-                  <th style={{ width: '80px', textAlign: 'center' }}>Comandă</th>
-                  <th>Pachet</th>
-                  <th>Comerciant</th>
-                  <th style={{ textAlign: 'center' }}>Cantitate</th>
-                  <th>Preț Total</th>
+                  <th style={{ width: '80px', textAlign: 'center' }}>Order</th>
+                  <th>Package</th>
+                  <th>Business</th>
+                  <th>Date</th>
+                  <th>Price</th>
                   <th style={{ textAlign: 'center' }}>Status</th>
                 </tr>
               </thead>
@@ -307,11 +307,11 @@ export default function ConsumerDetailPage() {
                     <td className="id-cell" style={{ textAlign: 'center' }}>#{o.id}</td>
                     <td style={{ fontWeight: 600 }}>{o.packageName}</td>
                     <td>{o.businessName}</td>
-                    <td style={{ textAlign: 'center' }}>{o.quantity}</td>
-                    <td style={{ fontWeight: 700, color: 'var(--primary)' }}>{o.totalPrice.toFixed(2)} lei</td>
+                    <td>{o.createdAt ? new Date(o.createdAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                    <td style={{ fontWeight: 700, color: 'var(--primary)' }}>{Number(o.price || 0).toFixed(2)} lei</td>
                     <td style={{ textAlign: 'center' }}>
-                      <span className={`badge ${o.status === 'completed' ? 'badge-green' : 'badge-amber'}`}>
-                        {o.status}
+                      <span className={`badge ${o.status === 'fulfilled' ? 'badge-green' : o.status === 'ongoing' ? 'badge-amber' : ''}`}>
+                        {o.status === 'fulfilled' ? 'Fulfilled' : o.status === 'ongoing' ? 'Ongoing' : 'Expired'}
                       </span>
                     </td>
                   </tr>
@@ -321,7 +321,7 @@ export default function ConsumerDetailPage() {
           </div>
         ) : (
           <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)', fontSize: '13.5px' }}>
-            Acest client nu a plasat încă nicio comandă.
+            This customer has not placed any orders yet.
           </div>
         )}
       </div>
@@ -356,20 +356,20 @@ export default function ConsumerDetailPage() {
               🔑 Creare Cont pentru {consumer.firstName} {consumer.lastName}
             </h3>
             <p style={{ color: 'var(--text-muted)', fontSize: '13px', marginBottom: '18px' }}>
-              Setează credențialele de acces pentru acest utilizator. Odată create, credențialele devin active și nu vor mai putea fi editate de către administrator.
+              Set the login credentials for this customer. Once created, the credentials become active and can no longer be edited by the administrator.
             </p>
 
             <form onSubmit={handleCreateAccount}>
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Adresă de Email
+                  Email Address
                 </label>
                 <input
                   type="email"
                   value={accountEmail}
                   onChange={(e) => setAccountEmail(e.target.value)}
                   required
-                  placeholder="utilizator@exemplu.com"
+                  placeholder="user@example.com"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
@@ -377,14 +377,14 @@ export default function ConsumerDetailPage() {
 
               <div style={{ marginBottom: '22px' }}>
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Parolă Inițială
+                  Initial Password
                 </label>
                 <input
                   type="password"
                   value={accountPassword}
                   onChange={(e) => setAccountPassword(e.target.value)}
                   required
-                  placeholder="Minim 6 caractere"
+                  placeholder="At least 6 characters"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
@@ -396,14 +396,14 @@ export default function ConsumerDetailPage() {
                   onClick={() => setShowAccountModal(false)}
                   className="eco-btn eco-btn-cancel"
                 >
-                  Anulează
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingAccount}
                   className="eco-btn eco-btn-primary"
                 >
-                  {creatingAccount ? 'Se creează...' : 'Creează Contul'}
+                  {creatingAccount ? 'Creating...' : 'Create Account'}
                 </button>
               </div>
             </form>

@@ -161,9 +161,10 @@ export default function PackageFormPage() {
       data.append('description', formData.description.trim());
       data.append('price', formData.price);
       data.append('categoryId', formData.categoryId);
-      if (formData.originalPrice) data.append('originalPrice', formData.originalPrice);
-      if (formData.discountPercentage) data.append('discountPercentage', formData.discountPercentage);
-      if (formData.weightGrams) data.append('weightGrams', formData.weightGrams);
+      // Always sent (possibly empty) so that clearing a field on edit removes the value.
+      // The discount percentage is computed by the server from the two prices.
+      data.append('originalPrice', formData.originalPrice ?? '');
+      data.append('weightGrams', formData.weightGrams ?? '');
       if (photo) data.append('photo', photo);
 
       if (isEdit) {

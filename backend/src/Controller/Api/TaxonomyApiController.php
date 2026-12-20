@@ -40,6 +40,9 @@ final class TaxonomyApiController extends AbstractController
         if (!$name) {
             return new JsonResponse(['error' => 'Name is required'], Response::HTTP_BAD_REQUEST);
         }
+        if (mb_strlen($name) > 50) {
+            return new JsonResponse(['error' => 'Name is too long (max 50 characters).'], Response::HTTP_BAD_REQUEST);
+        }
 
         $category = new Category();
         $category->setName($name);
@@ -63,6 +66,9 @@ final class TaxonomyApiController extends AbstractController
         if (!$name) {
             return new JsonResponse(['error' => 'Name is required'], Response::HTTP_BAD_REQUEST);
         }
+        if (mb_strlen($name) > 50) {
+            return new JsonResponse(['error' => 'Name is too long (max 50 characters).'], Response::HTTP_BAD_REQUEST);
+        }
 
         $category->setName($name);
         $em->flush();
@@ -77,6 +83,13 @@ final class TaxonomyApiController extends AbstractController
         $category = $categoryRepository->find($id);
         if (!$category) {
             return new JsonResponse(['error' => 'Category not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $packagesCount = $category->getPackages()->count();
+        if ($packagesCount > 0) {
+            return new JsonResponse([
+                'error' => sprintf('This category cannot be deleted because it is used by %d package(s).', $packagesCount),
+            ], Response::HTTP_CONFLICT);
         }
 
         $em->remove($category);
@@ -109,6 +122,9 @@ final class TaxonomyApiController extends AbstractController
         if (!$name) {
             return new JsonResponse(['error' => 'Name is required'], Response::HTTP_BAD_REQUEST);
         }
+        if (mb_strlen($name) > 50) {
+            return new JsonResponse(['error' => 'Name is too long (max 50 characters).'], Response::HTTP_BAD_REQUEST);
+        }
 
         $bt = new BusinessType();
         $bt->setName($name);
@@ -132,6 +148,9 @@ final class TaxonomyApiController extends AbstractController
         if (!$name) {
             return new JsonResponse(['error' => 'Name is required'], Response::HTTP_BAD_REQUEST);
         }
+        if (mb_strlen($name) > 50) {
+            return new JsonResponse(['error' => 'Name is too long (max 50 characters).'], Response::HTTP_BAD_REQUEST);
+        }
 
         $bt->setName($name);
         $em->flush();
@@ -146,6 +165,13 @@ final class TaxonomyApiController extends AbstractController
         $bt = $businessTypeRepository->find($id);
         if (!$bt) {
             return new JsonResponse(['error' => 'Business type not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        $businessesCount = $bt->getBusinesses()->count();
+        if ($businessesCount > 0) {
+            return new JsonResponse([
+                'error' => sprintf('This business type cannot be deleted because it is used by %d business(es).', $businessesCount),
+            ], Response::HTTP_CONFLICT);
         }
 
         $em->remove($bt);

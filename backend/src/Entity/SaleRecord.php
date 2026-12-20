@@ -14,7 +14,7 @@ class SaleRecord
     private ?int $id = null;
 
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private ?Business $business = null;
 
     #[ORM\Column(length: 100)]
@@ -35,9 +35,79 @@ class SaleRecord
     #[ORM\Column(length: 20)]
     private ?string $status = 'fulfilled';
 
+    // Who reserved the package; kept as history even after the order itself is cleaned up
+    #[ORM\ManyToOne]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Consumer $consumer = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?int $weightGrams = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?float $originalPrice = null;
+
+    /**
+     * Snapshot of an order at the moment it is fulfilled or cancelled.
+     * Orders are deleted after a while, so statistics are always computed from these records.
+     */
+    public static function fromOrder(Order $order, string $status): self
+    {
+        $package = $order->getPackage();
+
+        $record = new self();
+        $record->setBusiness($package?->getBusiness());
+        $record->setConsumer($order->getConsumer());
+        $record->setPackageName($package?->getName() ?? 'Package');
+        $record->setPackagePrice((float) ($package?->getPrice() ?? 0));
+        $record->setOriginalPrice($package?->getOriginalPrice());
+        $record->setWeightGrams($package?->getWeightGrams());
+        $record->setCategoryName($package?->getCategory()?->getName());
+        $record->setOrderedAt($order->getCreatedAt() ?? new \DateTimeImmutable());
+        $record->setFulfilledAt($order->getFulfilledAt() ?? new \DateTimeImmutable());
+        $record->setStatus($status);
+
+        return $record;
+    }
+
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getConsumer(): ?Consumer
+    {
+        return $this->consumer;
+    }
+
+    public function setConsumer(?Consumer $consumer): static
+    {
+        $this->consumer = $consumer;
+
+        return $this;
+    }
+
+    public function getWeightGrams(): ?int
+    {
+        return $this->weightGrams;
+    }
+
+    public function setWeightGrams(?int $weightGrams): static
+    {
+        $this->weightGrams = $weightGrams;
+
+        return $this;
+    }
+
+    public function getOriginalPrice(): ?float
+    {
+        return $this->originalPrice;
+    }
+
+    public function setOriginalPrice(?float $originalPrice): static
+    {
+        $this->originalPrice = $originalPrice;
+
+        return $this;
     }
 
     public function getBusiness(): ?Business

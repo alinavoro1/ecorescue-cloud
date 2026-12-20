@@ -3,11 +3,13 @@
 namespace App\Controller\Api;
 
 use App\Entity\Consumer;
+use App\Entity\Order;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\ConsumerRepository;
 use App\Repository\UserRepository;
+use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -78,9 +80,10 @@ final class ConsumerApiController extends AbstractController
                 'packageId' => $pkg?->getId(),
                 'packageName' => $pkg?->getName() ?? 'Unknown package',
                 'businessName' => $pkg?->getBusiness()?->getName() ?? 'Unknown store',
-                'quantity' => $order->getQuantity(),
-                'totalPrice' => (float) $order->getTotalPrice(),
-                'status' => $order->getStatus(),
+                'price' => (float) ($pkg?->getPrice() ?? 0),
+                'createdAt' => $order->getCreatedAt()?->format(\DateTimeInterface::ATOM),
+                'fulfilledAt' => $order->getFulfilledAt()?->format(\DateTimeInterface::ATOM),
+                'status' => $this->resolveOrderStatus($order),
             ];
         }
 
@@ -114,7 +117,7 @@ final class ConsumerApiController extends AbstractController
         }
 
         if ($consumer->getUser()) {
-            return new JsonResponse(['error' => 'Acest utilizator are deja un cont asociat. Credențialele nu mai pot fi modificate.'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'This customer already has an account. Credentials cannot be modified.'], Response::HTTP_BAD_REQUEST);
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
@@ -122,19 +125,19 @@ final class ConsumerApiController extends AbstractController
         $password = $data['password'] ?? '';
 
         if (empty($email) || empty($password)) {
-            return new JsonResponse(['error' => 'Emailul și parola sunt obligatorii.'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'Email and password are required.'], Response::HTTP_BAD_REQUEST);
         }
 
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return new JsonResponse(['error' => 'Adresa de email este invalidă.'], Response::HTTP_BAD_REQUEST);
+        $accountError = InputValidator::first(
+            InputValidator::email($email),
+            InputValidator::password($password),
+        );
+        if ($accountError) {
+            return new JsonResponse(['error' => $accountError], Response::HTTP_BAD_REQUEST);
         }
 
         if ($userRepository->findOneBy(['email' => $email])) {
-            return new JsonResponse(['error' => 'Un cont cu această adresă de email există deja.'], Response::HTTP_CONFLICT);
-        }
-
-        if (strlen($password) < 6) {
-            return new JsonResponse(['error' => 'Parola trebuie să aibă cel puțin 6 caractere.'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'An account with this email address already exists.'], Response::HTTP_CONFLICT);
         }
 
         $user = new User();
@@ -147,7 +150,7 @@ final class ConsumerApiController extends AbstractController
         $em->flush();
 
         return new JsonResponse([
-            'message' => 'Contul a fost creat cu succes pentru acest utilizator!',
+            'message' => 'The account has been created successfully for this customer!',
             'email' => $email,
         ], Response::HTTP_CREATED);
     }
@@ -231,9 +234,22 @@ final class ConsumerApiController extends AbstractController
 
         $data = json_decode($request->getContent(), true) ?? [];
 
-        if (!empty($data['firstName'])) $consumer->setFirstName($data['firstName']);
-        if (!empty($data['lastName'])) $consumer->setLastName($data['lastName']);
-        if (!empty($data['phoneNumber'])) $consumer->setPhoneNumber($data['phoneNumber']);
+        $firstName = trim((string) ($data['firstName'] ?? ''));
+        $lastName = trim((string) ($data['lastName'] ?? ''));
+        $phoneNumber = trim((string) ($data['phoneNumber'] ?? ''));
+
+        $validationError = InputValidator::first(
+            $firstName !== '' ? InputValidator::text('First name', $firstName, 50) : null,
+            $lastName !== '' ? InputValidator::text('Last name', $lastName, 50) : null,
+            $phoneNumber !== '' ? InputValidator::phone($phoneNumber) : null,
+        );
+        if ($validationError) {
+            return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($firstName !== '') $consumer->setFirstName($firstName);
+        if ($lastName !== '') $consumer->setLastName($lastName);
+        if ($phoneNumber !== '') $consumer->setPhoneNumber($phoneNumber);
 
         if (isset($data['favoriteBusinessIds']) && is_array($data['favoriteBusinessIds'])) {
             $consumer->getFavoriteBusinesses()->clear();
@@ -287,6 +303,17 @@ final class ConsumerApiController extends AbstractController
         $em->flush();
 
         return new JsonResponse(['status' => $action]);
+    }
+
+    private function resolveOrderStatus(Order $order): string
+    {
+        if ($order->isFulfilled()) {
+            return 'fulfilled';
+        }
+
+        $limit = $order->getCreatedAt()?->modify('+2 hours');
+
+        return ($limit !== null && $limit > new \DateTimeImmutable()) ? 'ongoing' : 'expired';
     }
 }
 

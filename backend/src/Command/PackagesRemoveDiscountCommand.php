@@ -27,22 +27,27 @@ class PackagesRemoveDiscountCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
 
+        // Only undo the automatic Happy Hour discount, never a discount set by the business.
+        // Reserved packages keep the price the customer reserved them at.
         $packages = $this->packageRepository->createQueryBuilder('p')
-            ->where('p.discountPercentage IS NOT NULL')
+            ->leftJoin('p.consumer_order', 'co')
+            ->where('p.happyHourDiscount = true')
+            ->andWhere('co.id IS NULL')
             ->getQuery()
             ->getResult();
 
         foreach ($packages as $package) {
             if ($package->getOriginalPrice() !== null) {
                 $package->setPrice($package->getOriginalPrice());
-                $package->setOriginalPrice(null);
-                $package->setDiscountPercentage(null);
             }
+            $package->setOriginalPrice(null);
+            $package->setDiscountPercentage(null);
+            $package->setHappyHourDiscount(false);
         }
 
         $this->entityManager->flush();
 
-        $io->success('Restored original prices for all packages.');
+        $io->success('Restored original prices for unreserved Happy Hour packages.');
 
         return Command::SUCCESS;
     }

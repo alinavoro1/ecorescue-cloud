@@ -42,19 +42,19 @@ export default function BusinessDashboardPage() {
 
   const handleFulfillOrder = async (orderId) => {
     const confirmed = await showConfirm({
-      title: 'Finalizare comandă',
-      message: `Confirmați că această comandă (#${orderId}) a fost ridicată de client?`,
-      confirmText: 'Confirmă ridicarea',
+      title: 'Complete order',
+      message: `Confirm that order #${orderId} has been picked up by the customer?`,
+      confirmText: 'Confirm pickup',
       variant: 'success',
     });
     if (!confirmed) return;
     setActionLoading(true);
     try {
       await api.post(`/api/orders/${orderId}/fulfill`);
-      notify('success', `Comanda #${orderId} a fost marcată ca finalizată / ridicată!`);
+      notify('success', `Order #${orderId} has been marked as picked up!`);
       fetchDashboard();
     } catch (err) {
-      notify('error', err.response?.data?.error || 'Eroare la finalizarea comenzii.');
+      notify('error', err.response?.data?.error || 'Could not complete the order.');
     } finally {
       setActionLoading(false);
     }
@@ -62,19 +62,19 @@ export default function BusinessDashboardPage() {
 
   const handleCancelOrder = async (orderId) => {
     const confirmed = await showConfirm({
-      title: 'Anulare comandă',
-      message: `Sigur doriți să anulați comanda #${orderId}?`,
-      confirmText: 'Anulează comanda',
+      title: 'Cancel order',
+      message: `Are you sure you want to cancel order #${orderId}?`,
+      confirmText: 'Cancel order',
       variant: 'danger',
     });
     if (!confirmed) return;
     setActionLoading(true);
     try {
       await api.post(`/api/orders/${orderId}/cancel`);
-      notify('success', `Comanda #${orderId} a fost anulată.`);
+      notify('success', `Order #${orderId} has been cancelled.`);
       fetchDashboard();
     } catch (err) {
-      notify('error', err.response?.data?.error || 'Eroare la anularea comenzii.');
+      notify('error', err.response?.data?.error || 'Could not cancel the order.');
     } finally {
       setActionLoading(false);
     }
@@ -84,9 +84,9 @@ export default function BusinessDashboardPage() {
     return (
       <div style={{ maxWidth: '600px', margin: '40px auto', textAlign: 'center' }}>
         <div className="eco-card" style={{ padding: '30px' }}>
-          <h2>Acces Restricționat</h2>
-          <p style={{ color: 'var(--text-muted)' }}>Acest panou este dedicat doar comercianților parteneri.</p>
-          <Link to="/" className="eco-btn eco-btn-primary">Înapoi la Pagina Principală</Link>
+          <h2>Restricted access</h2>
+          <p style={{ color: 'var(--text-muted)' }}>This dashboard is only available to partner businesses.</p>
+          <Link to="/" className="eco-btn eco-btn-primary">Back to the home page</Link>
         </div>
       </div>
     );
@@ -96,7 +96,7 @@ export default function BusinessDashboardPage() {
     return (
       <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
         <div className="spinner-border text-success" role="status" style={{ marginBottom: '12px' }}></div>
-        <div>Se încarcă tabloul de bord al comerciantului...</div>
+        <div>Loading the business dashboard...</div>
       </div>
     );
   }
@@ -104,7 +104,7 @@ export default function BusinessDashboardPage() {
   if (!dashboard) {
     return (
       <div className="alert alert-danger" style={{ maxWidth: '700px', margin: '40px auto' }}>
-        Nu s-au putut încărca datele pentru acest magazin.
+        Could not load the data for this business.
       </div>
     );
   }
@@ -118,23 +118,23 @@ export default function BusinessDashboardPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h1 style={{ margin: 0, fontSize: '1.85rem' }}>Dashboard Comerciant</h1>
+              <h1 style={{ margin: 0, fontSize: '1.85rem' }}>Business Dashboard</h1>
               <span className="badge badge-green" style={{ fontSize: '13px' }}>{business.name}</span>
             </div>
             <p style={{ color: 'var(--text-muted)', margin: '6px 0 0', fontSize: '14px' }}>
-              {business.city}, {business.street} • Gestiune pachete, monitorizare rezervări și impact
+              {business.city}, {business.street} • Manage packages, track reservations and impact
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <Link to="/packages/new" className="eco-btn eco-btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <span>+</span> Publică Pachet Nou
+              <span>+</span> Publish New Package
             </Link>
             <Link to={`/businesses/${business.id}/stats`} className="eco-btn eco-btn-outline" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <i className="bi bi-graph-up"></i> Statistici Financiare
+              <i className="bi bi-graph-up"></i> Financial Statistics
             </Link>
             <Link to={`/businesses/${business.id}`} className="eco-btn eco-btn-ghost">
-              Profil Magazin
+              Business Profile
             </Link>
           </div>
         </div>
@@ -169,7 +169,7 @@ export default function BusinessDashboardPage() {
 
       {/* KPI Cards (4 Cards requested) */}
       <div className="row g-3" style={{ marginBottom: '30px' }}>
-        {/* 1. Pachete Publicate */}
+        {/* 1. Published packages */}
         <div className="col-12 col-sm-6 col-lg-3">
           <div
             className="eco-card"
@@ -185,7 +185,7 @@ export default function BusinessDashboardPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Publicate
+                  Published
                 </span>
                 <span style={{ fontSize: '1.4rem', color: '#3b82f6' }}><i className="bi bi-box-seam"></i></span>
               </div>
@@ -194,12 +194,12 @@ export default function BusinessDashboardPage() {
               </div>
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
-              Total pachete create în platformă
+              Total packages created on the platform
             </div>
           </div>
         </div>
 
-        {/* 2. Pachete Rezervate */}
+        {/* 2. Reserved packages */}
         <div className="col-12 col-sm-6 col-lg-3">
           <div
             className="eco-card"
@@ -216,7 +216,7 @@ export default function BusinessDashboardPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: '#b45309', textTransform: 'uppercase' }}>
-                  Rezervate Activ
+                  Currently Reserved
                 </span>
                 <span style={{ fontSize: '1.4rem', color: '#f59e0b' }}><i className="bi bi-clock-history"></i></span>
               </div>
@@ -225,12 +225,12 @@ export default function BusinessDashboardPage() {
               </div>
             </div>
             <div style={{ fontSize: '12px', color: '#92400e', marginTop: '8px' }}>
-              {kpis.totalReserved > 0 ? 'În așteptare de ridicare de către clienți' : 'Nicio rezervare în curs'}
+              {kpis.totalReserved > 0 ? 'Waiting to be picked up by customers' : 'No active reservations'}
             </div>
           </div>
         </div>
 
-        {/* 3. Pachete Disponibile */}
+        {/* 3. Available packages */}
         <div className="col-12 col-sm-6 col-lg-3">
           <div
             className="eco-card"
@@ -246,7 +246,7 @@ export default function BusinessDashboardPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Disponibile
+                  Available
                 </span>
                 <span style={{ fontSize: '1.4rem', color: '#10b981' }}><i className="bi bi-check-circle"></i></span>
               </div>
@@ -255,12 +255,12 @@ export default function BusinessDashboardPage() {
               </div>
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
-              Pachete active gata de cumpărare
+              Active packages ready to be reserved
             </div>
           </div>
         </div>
 
-        {/* 4. Venit Total & Salvate */}
+        {/* 4. Total revenue & rescued */}
         <div className="col-12 col-sm-6 col-lg-3">
           <div
             className="eco-card"
@@ -276,7 +276,7 @@ export default function BusinessDashboardPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                  Venituri Încasate
+                  Revenue Collected
                 </span>
                 <span style={{ fontSize: '1.4rem', color: '#8b5cf6' }}><i className="bi bi-currency-dollar"></i></span>
               </div>
@@ -285,7 +285,7 @@ export default function BusinessDashboardPage() {
               </div>
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
-              Din {kpis.totalFulfilled} pachete salvate și ridicate
+              From {kpis.totalFulfilled} rescued and picked-up packages
             </div>
           </div>
         </div>
@@ -311,7 +311,7 @@ export default function BusinessDashboardPage() {
             gap: '8px',
           }}
         >
-          <span>Istoricul Rezervărilor ({reservationHistory.length})</span>
+          <span>Reservation History ({reservationHistory.length})</span>
         </button>
 
         <button
@@ -332,19 +332,19 @@ export default function BusinessDashboardPage() {
             gap: '8px',
           }}
         >
-          <span>Pachete Publicate ({packages.length})</span>
+          <span>Published Packages ({packages.length})</span>
         </button>
       </div>
 
-      {/* Tab 1: Istoricul Rezervărilor */}
+      {/* Tab 1: Reservation history */}
       {activeTab === 'reservations' && (
         <div className="eco-card" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-              Toate Rezervările Magazinului
+              All Reservations
             </h2>
             <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
-              Comenzile active pot fi marcate ca ridicate direct de aici
+              Active orders can be marked as picked up directly from here
             </span>
           </div>
 
@@ -354,13 +354,13 @@ export default function BusinessDashboardPage() {
                 <thead>
                   <tr>
                     <th style={{ width: '70px', textAlign: 'center' }}>ID</th>
-                    <th>Pachet</th>
-                    <th>Client</th>
-                    <th>Telefon</th>
-                    <th>Preț</th>
-                    <th>Data Rezervării</th>
+                    <th>Package</th>
+                    <th>Customer</th>
+                    <th>Phone</th>
+                    <th>Price</th>
+                    <th>Reserved At</th>
                     <th>Status</th>
-                    <th style={{ textAlign: 'center', width: '200px' }}>Acțiuni Comerciant</th>
+                    <th style={{ textAlign: 'center', width: '200px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -381,22 +381,22 @@ export default function BusinessDashboardPage() {
                           {Number(r.packagePrice).toFixed(2)} lei
                         </td>
                         <td style={{ fontSize: '13px' }}>
-                          {r.createdAt ? new Date(r.createdAt).toLocaleString('ro-RO', { dateStyle: 'short', timeStyle: 'short' }) : '–'}
+                          {r.createdAt ? new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '–'}
                         </td>
                         <td>
                           {isOngoing && (
                             <span className="badge badge-amber" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                              In asteptare ridicare
+                              Awaiting pickup
                             </span>
                           )}
                           {isFulfilled && (
                             <span className="badge badge-green" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                              Ridicat / Finalizat
+                              Picked up
                             </span>
                           )}
                           {isCancelled && (
                             <span className="badge" style={{ background: '#fee2e2', color: '#b91c1c', padding: '5px 10px', fontSize: '12px' }}>
-                              ✕ Anulată
+                              ✕ Cancelled
                             </span>
                           )}
                           {!isOngoing && !isFulfilled && !isCancelled && (
@@ -414,9 +414,9 @@ export default function BusinessDashboardPage() {
                                 onClick={() => handleFulfillOrder(r.id)}
                                 className="eco-btn eco-btn-primary"
                                 style={{ padding: '6px 12px', fontSize: '12px' }}
-                                title="Marchează comanda ca predată clientului"
+                                title="Mark the order as handed to the customer"
                               >
-                                ✓ Predă Clientului
+                                ✓ Hand Over
                               </button>
                               <button
                                 type="button"
@@ -424,14 +424,14 @@ export default function BusinessDashboardPage() {
                                 onClick={() => handleCancelOrder(r.id)}
                                 className="eco-btn eco-btn-cancel"
                                 style={{ padding: '6px 10px', fontSize: '12px' }}
-                                title="Anulează această rezervare"
+                                title="Cancel this reservation"
                               >
                                 ✕
                               </button>
                             </div>
                           ) : (
                             <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                              {isFulfilled ? 'Finalizată' : 'Fără acțiuni'}
+                              {isFulfilled ? 'Completed' : 'No actions'}
                             </span>
                           )}
                         </td>
@@ -443,21 +443,21 @@ export default function BusinessDashboardPage() {
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-              Nu există încă nicio rezervare înregistrată pentru acest magazin.
+              There are no reservations for this business yet.
             </div>
           )}
         </div>
       )}
 
-      {/* Tab 2: Pachete Publicate */}
+      {/* Tab 2: Published packages */}
       {activeTab === 'packages' && (
         <div className="eco-card" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-              Toate Pachetele Publicate
+              All Published Packages
             </h2>
             <Link to="/packages/new" className="eco-btn eco-btn-primary" style={{ padding: '6px 14px', fontSize: '13px' }}>
-              + Adaugă Pachet
+              + Add Package
             </Link>
           </div>
 
@@ -467,12 +467,12 @@ export default function BusinessDashboardPage() {
                 <thead>
                   <tr>
                     <th style={{ width: '70px', textAlign: 'center' }}>ID</th>
-                    <th>Nume Pachet</th>
-                    <th>Categorie</th>
-                    <th>Preț</th>
-                    <th>Status Curent</th>
-                    <th>Rezervat De</th>
-                    <th style={{ textAlign: 'center', width: '150px' }}>Acțiuni</th>
+                    <th>Package Name</th>
+                    <th>Category</th>
+                    <th>Price</th>
+                    <th>Current Status</th>
+                    <th>Reserved By</th>
+                    <th style={{ textAlign: 'center', width: '150px' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -492,16 +492,16 @@ export default function BusinessDashboardPage() {
                       </td>
                       <td>
                         {pkg.status === 'available' && (
-                          <span className="badge badge-green">✓ Disponibil</span>
+                          <span className="badge badge-green">✓ Available</span>
                         )}
                         {pkg.status === 'reserved' && (
-                          <span className="badge badge-amber">⏳ Rezervat</span>
+                          <span className="badge badge-amber">⏳ Reserved</span>
                         )}
                         {pkg.status === 'fulfilled' && (
-                          <span className="badge badge-purple">✓ Ridicat</span>
+                          <span className="badge badge-purple">✓ Picked up</span>
                         )}
                         {pkg.status === 'expired' && (
-                          <span className="badge" style={{ background: '#f1f5f9', color: '#64748b' }}>Expirat</span>
+                          <span className="badge" style={{ background: '#f1f5f9', color: '#64748b' }}>Expired</span>
                         )}
                       </td>
                       <td>
@@ -514,10 +514,10 @@ export default function BusinessDashboardPage() {
                       <td style={{ textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: '6px' }}>
                           <Link to={`/packages/${pkg.id}`} className="eco-btn eco-btn-outline" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                            Vezi
+                            View
                           </Link>
                           <Link to={`/packages/${pkg.id}/edit`} className="eco-btn eco-btn-ghost" style={{ padding: '5px 10px', fontSize: '12px' }}>
-                            Editează
+                            Edit
                           </Link>
                         </div>
                       </td>
@@ -528,7 +528,7 @@ export default function BusinessDashboardPage() {
             </div>
           ) : (
             <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
-              Nu aveți încă pachete publicate. Apăsați pe "+ Adaugă Pachet" pentru a începe!
+              You have not published any packages yet. Click "+ Add Package" to get started!
             </div>
           )}
         </div>

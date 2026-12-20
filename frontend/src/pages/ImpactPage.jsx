@@ -19,7 +19,7 @@ export default function ImpactPage() {
     return (
       <div style={{ textAlign: 'center', padding: '70px', color: 'var(--text-muted)' }}>
         <div className="spinner-border text-success" role="status" style={{ marginBottom: '14px' }}></div>
-        <div>Se calculează impactul ecologic...</div>
+        <div>Calculating the environmental impact...</div>
       </div>
     );
   }
@@ -27,7 +27,7 @@ export default function ImpactPage() {
   if (!impact) {
     return (
       <div className="alert alert-danger" style={{ maxWidth: '600px', margin: '40px auto' }}>
-        Nu s-au putut încărca statisticile ecologice.
+        Could not load the impact statistics.
       </div>
     );
   }
@@ -35,22 +35,22 @@ export default function ImpactPage() {
   const scope = impact.scope; // 'global' | 'business' | 'consumer'
 
   const pageTitle = scope === 'business'
-    ? `Impactul Magazinului ${impact.businessName || ''}`
+    ? `Impact of ${impact.businessName || 'your business'}`
     : scope === 'consumer'
-      ? 'Impactul Tău Personal'
-      : 'Impactul Platformei EcoRescue';
+      ? 'Your Personal Impact'
+      : 'EcoRescue Platform Impact';
 
   const pageSubtitle = scope === 'business'
-    ? 'Statistici despre pachetele salvate de magazinul tău și contribuția la reducerea risipei alimentare.'
+    ? 'Statistics about the packages rescued by your business and its contribution to reducing food waste.'
     : scope === 'consumer'
-      ? 'Fiecare pachet pe care l-ai ridicat contribuie la reducerea risipei alimentare și a emisiilor de CO₂.'
-      : 'Fiecare pachet salvat prin EcoRescue reduce risipa de alimente, economisește resurse prețioase și scade emisiile de dioxid de carbon.';
+      ? 'Every package you picked up helps reduce food waste and CO₂ emissions.'
+      : 'Every package rescued through EcoRescue reduces food waste, saves valuable resources and lowers carbon dioxide emissions.';
 
   const badgeLabel = scope === 'business'
-    ? 'MAGAZIN PARTENER'
+    ? 'PARTNER BUSINESS'
     : scope === 'consumer'
-      ? 'CONTRIBUȚIA MEA'
-      : 'MISIUNEA ECORESCUE';
+      ? 'MY CONTRIBUTION'
+      : 'THE ECORESCUE MISSION';
 
   return (
     <div style={{ maxWidth: '1060px', margin: '0 auto', paddingBottom: '60px' }}>
@@ -74,16 +74,16 @@ export default function ImpactPage() {
             <i className="bi bi-leaf"></i>
           </div>
           <h3 style={{ fontWeight: 800, marginBottom: '8px' }}>
-            {scope === 'consumer' ? 'Nicio comandă finalizată încă' : 'Niciun pachet finalizat încă'}
+            {scope === 'consumer' ? 'No completed orders yet' : 'No packages picked up yet'}
           </h3>
           <p style={{ color: 'var(--text-muted)', maxWidth: '400px', margin: '0 auto 20px' }}>
             {scope === 'consumer'
-              ? 'Rezervă și ridică primul tău pachet pentru a începe să contribui la reducerea risipei alimentare!'
-              : 'Publică pachete și marchează-le ca ridicate pentru a vedea impactul magazinului tău.'}
+              ? 'Reserve and pick up your first package to start helping reduce food waste!'
+              : 'Publish packages and mark them as picked up to see the impact of your business.'}
           </p>
           {scope === 'consumer' && (
             <Link to="/packages" className="eco-btn eco-btn-primary">
-              Caută Pachete Disponibile
+              Browse Available Packages
             </Link>
           )}
         </div>
@@ -91,7 +91,7 @@ export default function ImpactPage() {
 
       {/* Main 3 KPI Hero Tiles */}
       <div className="row g-4" style={{ marginBottom: '36px' }}>
-        {/* 1. Pachete Salvate */}
+        {/* 1. Packages Rescued */}
         <div className="col-12 col-md-4">
           <div
             className="eco-card"
@@ -113,15 +113,15 @@ export default function ImpactPage() {
               {impact.packagesSaved}
             </div>
             <div style={{ fontWeight: 700, fontSize: '14px', marginTop: '8px', color: 'var(--text)' }}>
-              Pachete Salvate
+              Packages Rescued
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              {scope === 'consumer' ? 'Ridicate de tine' : 'De la risipa alimentară'}
+              {scope === 'consumer' ? 'Picked up by you' : 'Saved from being wasted'}
             </div>
           </div>
         </div>
 
-        {/* 2. Cantitate Mâncare Salvată */}
+        {/* 2. Amount of food saved */}
         <div className="col-12 col-md-4">
           <div
             className="eco-card"
@@ -143,10 +143,10 @@ export default function ImpactPage() {
               {impact.foodSavedKg} <span style={{ fontSize: '1.2rem', fontWeight: 600 }}>kg</span>
             </div>
             <div style={{ fontWeight: 700, fontSize: '14px', marginTop: '8px', color: 'var(--text)' }}>
-              Alimente Salvate
+              Food Saved
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Gramaj real (sau estimat unde lipsește)
+              Actual weight (estimated where missing)
             </div>
           </div>
         </div>
@@ -173,10 +173,10 @@ export default function ImpactPage() {
               {impact.co2SavedKg} <span style={{ fontSize: '1.2rem', fontWeight: 600 }}>kg</span>
             </div>
             <div style={{ fontWeight: 700, fontSize: '14px', marginTop: '8px', color: 'var(--text)' }}>
-              CO₂ Prevenit
+              CO₂ Prevented
             </div>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              Emisii neajunse în atmosferă
+              Emissions kept out of the atmosphere
             </div>
           </div>
         </div>
@@ -185,7 +185,7 @@ export default function ImpactPage() {
       {/* Equivalencies Section */}
       <div className="eco-card" style={{ padding: '30px', marginBottom: '36px', background: 'linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%)', border: '1px solid #bbf7d0' }}>
         <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: '#065f46', marginTop: 0, marginBottom: '20px', textAlign: 'center' }}>
-          Ce Înseamnă Acest Impact?
+          What Does This Impact Mean?
         </h2>
 
         <div className="row g-4 text-center">
@@ -194,10 +194,10 @@ export default function ImpactPage() {
               <i className="bi bi-tree"></i>
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#047857' }}>
-              {impact.treesEquivalent} Copaci
+              {impact.treesEquivalent} Trees
             </div>
             <div style={{ fontSize: '13px', color: '#065f46', marginTop: '4px' }}>
-              Echivalentul absorbției anuale de CO₂
+              Equivalent of their yearly CO₂ absorption
             </div>
           </div>
 
@@ -206,10 +206,10 @@ export default function ImpactPage() {
               <i className="bi bi-egg-fried"></i>
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#047857' }}>
-              {impact.mealsRescued} Mese
+              {impact.mealsRescued} Meals
             </div>
             <div style={{ fontSize: '13px', color: '#065f46', marginTop: '4px' }}>
-              Porții de mâncare nutritivă salvată
+              Portions of nutritious food saved
             </div>
           </div>
 
@@ -221,7 +221,7 @@ export default function ImpactPage() {
               {scope === 'business' ? impact.totalRevenue : impact.moneySaved} lei
             </div>
             <div style={{ fontSize: '13px', color: '#065f46', marginTop: '4px' }}>
-              {scope === 'business' ? 'Venituri generate din pachete salvate' : 'Bani economisiți cumpărând la preț redus'}
+              {scope === 'business' ? 'Revenue from rescued packages' : 'Money saved by buying at a discount'}
             </div>
           </div>
         </div>
@@ -234,23 +234,26 @@ export default function ImpactPage() {
           <div className="col-12 col-md-6">
             <div className="eco-card" style={{ padding: '26px', height: '100%' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: '18px' }}>
-                Salvare pe Categorii de Alimente
+                Rescued Food by Category
               </h3>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {!impact.categories?.length && (
+                  <div style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>No packages have been picked up yet.</div>
+                )}
                 {impact.categories?.map((cat) => (
                   <div key={cat.name}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13.5px', marginBottom: '4px' }}>
                       <span style={{ fontWeight: 600 }}>{cat.name}</span>
                       <span style={{ color: 'var(--text-muted)' }}>
-                        <strong>{cat.count} pachete</strong> ({cat.kgSaved} kg)
+                        <strong>{cat.count} packages</strong> ({cat.kgSaved} kg)
                       </span>
                     </div>
                     <div style={{ height: '8px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
                       <div
                         style={{
                           height: '100%',
-                          width: `${Math.min(100, (cat.count / (impact.packagesSaved || 1)) * 100 * 2.5)}%`,
+                          width: `${Math.min(100, (cat.count / (impact.packagesSaved || 1)) * 100)}%`,
                           background: 'linear-gradient(90deg, #10b981, #059669)',
                           borderRadius: '4px',
                         }}
@@ -266,10 +269,13 @@ export default function ImpactPage() {
           <div className="col-12 col-md-6">
             <div className="eco-card" style={{ padding: '26px', height: '100%' }}>
               <h3 style={{ fontSize: '1.2rem', fontWeight: 800, marginBottom: '18px' }}>
-                Magazine Partenere de Top
+                Top Partner Businesses
               </h3>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {!impact.topBusinesses?.length && (
+                  <div style={{ color: 'var(--text-muted)', fontSize: '13.5px' }}>No packages have been picked up yet.</div>
+                )}
                 {impact.topBusinesses?.map((b, idx) => (
                   <div
                     key={b.id}
@@ -294,10 +300,10 @@ export default function ImpactPage() {
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <span className="badge badge-green" style={{ fontSize: '12px', padding: '4px 10px' }}>
-                        {b.packagesSaved} pachete
+                        {b.packagesSaved} packages
                       </span>
                       <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        ~{b.kgSaved} kg hrană
+                        ~{b.kgSaved} kg of food
                       </div>
                     </div>
                   </div>
@@ -312,7 +318,7 @@ export default function ImpactPage() {
       {(scope === 'consumer' || scope === 'global') && (
         <div style={{ textAlign: 'center', marginTop: '20px' }}>
           <Link to="/packages" className="eco-btn eco-btn-primary" style={{ padding: '14px 32px', fontSize: '16px', fontWeight: 700 }}>
-            Descoperă Pachete Disponibile
+            Discover Available Packages
           </Link>
         </div>
       )}

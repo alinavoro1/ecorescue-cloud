@@ -9,6 +9,7 @@ use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
+use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -20,14 +21,15 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/packages', name: 'api_packages_')]
 final class PackageApiController extends AbstractController
 {
+    private const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(
         Request $request,
         PackageRepository $packageRepository,
         OrderRepository $orderRepository,
         CategoryRepository $categoryRepository,
-        BusinessRepository $businessRepository,
-        EntityManagerInterface $entityManager
+        BusinessRepository $businessRepository
     ): JsonResponse {
         $orderRepository->deleteExpiredOrders();
 
@@ -52,37 +54,30 @@ final class PackageApiController extends AbstractController
             $filter->business = $businessRepository->find((int) $businessFilterId);
         }
 
-        // If user is a Business user and looking at own packages
-        if ($isBusiness && $user?->getBusiness()) {
-            $business = $user->getBusiness();
+        // Business users see their own packages; admins see all packages (optionally filtered by businessId).
+        // Both get them grouped as available / ongoing / expired.
+        if ($isAdmin || ($isBusiness && $user?->getBusiness())) {
+            $business = $isAdmin ? null : $user->getBusiness();
             $allPackages = $packageRepository->findByFilter($filter, $business, false);
             $threshold = new \DateTimeImmutable('-24 hours');
 
             $available = [];
             $ongoing = [];
             $expired = [];
-            $needFlush = false;
 
             foreach ($allPackages as $pkg) {
                 $order = $pkg->getConsumerOrder();
                 $isExpired = ($pkg->getCreatedAt() !== null && $pkg->getCreatedAt() < $threshold);
-                $isOrdered = ($order !== null);
-                $isFulfilled = ($order !== null && $order->isFulfilled());
 
-                if ($isFulfilled || ($isOrdered && $isExpired)) {
-                    $expired[] = $this->serializePackage($pkg);
-                } elseif ($isOrdered) {
+                if ($order !== null && !$order->isFulfilled()) {
+                    // Active reservation (expired reservations were already removed above)
                     $ongoing[] = $this->serializePackage($pkg);
-                } elseif (!$isExpired) {
-                    $available[] = $this->serializePackage($pkg);
+                } elseif ($order !== null || $isExpired) {
+                    // Picked up, or expired without being ordered
+                    $expired[] = $this->serializePackage($pkg);
                 } else {
-                    $entityManager->remove($pkg);
-                    $needFlush = true;
+                    $available[] = $this->serializePackage($pkg);
                 }
-            }
-
-            if ($needFlush) {
-                $entityManager->flush();
             }
 
             return new JsonResponse([
@@ -142,43 +137,12 @@ final class PackageApiController extends AbstractController
             return new JsonResponse(['error' => 'Business profile not found'], Response::HTTP_BAD_REQUEST);
         }
 
-        $json = json_decode($request->getContent(), true) ?? [];
-
-        $name = $json['name'] ?? $request->request->get('name');
-        $description = $json['description'] ?? $request->request->get('description');
-        $price = (float) ($json['price'] ?? $request->request->get('price'));
-        $categoryId = (int) ($json['categoryId'] ?? $request->request->get('categoryId'));
-
-        if (!$name || !$description || $price <= 0 || !$categoryId) {
-            return new JsonResponse(['error' => 'Invalid package data'], Response::HTTP_BAD_REQUEST);
-        }
-
-        $category = $categoryRepository->find($categoryId);
-        if (!$category) {
-            return new JsonResponse(['error' => 'Category not found'], Response::HTTP_BAD_REQUEST);
-        }
-
         $package = new Package();
-        $package->setName($name);
-        $package->setDescription($description);
-        $package->setPrice($price);
-        $package->setCategory($category);
         $package->setBusiness($business);
         $package->setCreatedAt(new \DateTimeImmutable());
 
-        $originalPrice = $json['originalPrice'] ?? $request->request->get('originalPrice');
-        if ($originalPrice !== null && $originalPrice !== '') {
-            $package->setOriginalPrice((float) $originalPrice);
-        }
-
-        $discount = $json['discountPercentage'] ?? $request->request->get('discountPercentage');
-        if ($discount !== null && $discount !== '') {
-            $package->setDiscountPercentage((int) $discount);
-        }
-
-        $weightGrams = $json['weightGrams'] ?? $request->request->get('weightGrams');
-        if ($weightGrams !== null && $weightGrams !== '' && (int) $weightGrams > 0) {
-            $package->setWeightGrams((int) $weightGrams);
+        if ($inputError = $this->applyPackageInput($package, $this->readPackageInput($request), $categoryRepository, true)) {
+            return new JsonResponse(['error' => $inputError], Response::HTTP_BAD_REQUEST);
         }
 
         // Handle photo upload
@@ -214,31 +178,11 @@ final class PackageApiController extends AbstractController
 
         $threshold = new \DateTimeImmutable('-24 hours');
         if ($package->getConsumerOrder() !== null || ($package->getCreatedAt() !== null && $package->getCreatedAt() < $threshold)) {
-            return new JsonResponse(['error' => 'Ongoing or expired packages cannot be edited'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'Reserved or expired packages cannot be edited.'], Response::HTTP_BAD_REQUEST);
         }
 
-        $data = $request->request->all();
-        if (empty($data) && $request->getContent()) {
-            $data = json_decode($request->getContent(), true) ?? [];
-        }
-
-        if (!empty($data['name'])) $package->setName($data['name']);
-        if (!empty($data['description'])) $package->setDescription($data['description']);
-        if (isset($data['price']) && (float) $data['price'] > 0) $package->setPrice((float) $data['price']);
-        if (!empty($data['categoryId'])) {
-            $cat = $categoryRepository->find((int) $data['categoryId']);
-            if ($cat) $package->setCategory($cat);
-        }
-
-        if (isset($data['originalPrice'])) {
-            $package->setOriginalPrice($data['originalPrice'] ? (float) $data['originalPrice'] : null);
-        }
-        if (isset($data['discountPercentage'])) {
-            $package->setDiscountPercentage($data['discountPercentage'] ? (int) $data['discountPercentage'] : null);
-        }
-        if (array_key_exists('weightGrams', $data)) {
-            $weight = (int) $data['weightGrams'];
-            $package->setWeightGrams($weight > 0 ? $weight : null);
+        if ($inputError = $this->applyPackageInput($package, $this->readPackageInput($request), $categoryRepository, false)) {
+            return new JsonResponse(['error' => $inputError], Response::HTTP_BAD_REQUEST);
         }
 
         if ($uploadError = $this->handlePhotoUpload($request, $package)) {
@@ -270,13 +214,108 @@ final class PackageApiController extends AbstractController
 
         $threshold = new \DateTimeImmutable('-24 hours');
         if ($package->getConsumerOrder() !== null || ($package->getCreatedAt() !== null && $package->getCreatedAt() < $threshold)) {
-            return new JsonResponse(['error' => 'Ongoing or ordered packages cannot be deleted'], Response::HTTP_BAD_REQUEST);
+            return new JsonResponse(['error' => 'Reserved or expired packages cannot be deleted.'], Response::HTTP_BAD_REQUEST);
         }
 
         $entityManager->remove($package);
         $entityManager->flush();
 
         return new JsonResponse(['message' => 'Package deleted successfully']);
+    }
+
+    /**
+     * Package fields from a multipart form (used by the frontend) or from a JSON body.
+     */
+    private function readPackageInput(Request $request): array
+    {
+        $data = $request->request->all();
+        if (empty($data) && $request->getContent()) {
+            $json = json_decode($request->getContent(), true);
+            $data = is_array($json) ? $json : [];
+        }
+
+        return $data;
+    }
+
+    /**
+     * Validates the input and applies it to the package. Returns an error message, or null on success.
+     * On create every main field is required; on update missing fields keep their current value.
+     * The discount percentage is always computed here from the original price and the price.
+     */
+    private function applyPackageInput(Package $package, array $data, CategoryRepository $categoryRepository, bool $isCreate): ?string
+    {
+        $has = fn (string $key) => array_key_exists($key, $data) && $data[$key] !== null && $data[$key] !== '';
+
+        if ($isCreate && (!$has('name') || !$has('description') || !$has('price') || !$has('categoryId'))) {
+            return 'Name, description, price and category are required.';
+        }
+
+        $name = $has('name') ? trim((string) $data['name']) : $package->getName();
+        $description = $has('description') ? trim((string) $data['description']) : $package->getDescription();
+
+        $textError = InputValidator::first(
+            InputValidator::text('Name', (string) $name, 100),
+            InputValidator::text('Description', (string) $description, 255, 5),
+        );
+        if ($textError) {
+            return $textError;
+        }
+
+        $price = $package->getPrice();
+        if ($has('price')) {
+            if (!is_numeric($data['price']) || (float) $data['price'] <= 0 || (float) $data['price'] > 10000) {
+                return 'The price must be a number greater than 0 (max 10,000 lei).';
+            }
+            $price = round((float) $data['price'], 2);
+        }
+
+        $category = $package->getCategory();
+        if ($has('categoryId')) {
+            $category = $categoryRepository->find((int) $data['categoryId']);
+            if (!$category) {
+                return 'Category not found.';
+            }
+        }
+
+        // An empty original price removes the discount
+        $originalPrice = array_key_exists('originalPrice', $data) ? null : $package->getOriginalPrice();
+        if ($has('originalPrice')) {
+            if (!is_numeric($data['originalPrice'])) {
+                return 'The original price must be a number.';
+            }
+            $originalPrice = round((float) $data['originalPrice'], 2);
+        }
+        if ($originalPrice !== null && $originalPrice <= $price) {
+            return 'The original price must be greater than the discounted price.';
+        }
+
+        $weightGrams = $package->getWeightGrams();
+        if (array_key_exists('weightGrams', $data)) {
+            $weightGrams = null;
+            if ($has('weightGrams')) {
+                if (!ctype_digit((string) $data['weightGrams']) || (int) $data['weightGrams'] <= 0 || (int) $data['weightGrams'] > 100000) {
+                    return 'The weight must be a whole number of grams between 1 and 100,000.';
+                }
+                $weightGrams = (int) $data['weightGrams'];
+            }
+        }
+
+        $package->setName($name);
+        $package->setDescription($description);
+        $package->setPrice($price);
+        $package->setCategory($category);
+        $package->setOriginalPrice($originalPrice);
+        $package->setDiscountPercentage(
+            $originalPrice !== null ? (int) round(($originalPrice - $price) / $originalPrice * 100) : null
+        );
+        $package->setWeightGrams($weightGrams);
+
+        // Prices set by the business replace any automatic Happy Hour discount
+        if ($isCreate || $has('price') || array_key_exists('originalPrice', $data)) {
+            $package->setHappyHourDiscount(false);
+        }
+
+        return null;
     }
 
     private function handlePhotoUpload(Request $request, Package $package): ?JsonResponse
@@ -290,6 +329,13 @@ final class PackageApiController extends AbstractController
         if (!$photoFile->isValid()) {
             return new JsonResponse(
                 ['error' => 'Photo upload failed: ' . $photoFile->getErrorMessage()],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+
+        if ($photoFile->getSize() > self::MAX_PHOTO_BYTES) {
+            return new JsonResponse(
+                ['error' => 'The image is too large (max 2 MB).'],
                 Response::HTTP_BAD_REQUEST
             );
         }

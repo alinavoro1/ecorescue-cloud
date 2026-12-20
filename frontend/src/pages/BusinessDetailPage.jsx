@@ -56,7 +56,7 @@ export default function BusinessDetailPage() {
         email: accountEmail,
         password: accountPassword,
       });
-      setBusiness(res.data);
+      setBusiness((prev) => ({ ...prev, ...res.data }));
       setShowAccountModal(false);
       setAccountEmail('');
       setAccountPassword('');
@@ -74,15 +74,15 @@ export default function BusinessDetailPage() {
       setBusiness((prev) => ({ ...prev, ...res.data }));
       setIsEditing(false);
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to update business' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to update business' });
     }
   };
 
   const handleDelete = async () => {
     const confirmed = await showConfirm({
-      title: 'Ștergere magazin',
-      message: 'Sigur doriți să ștergeți acest magazin?',
-      confirmText: 'Șterge',
+      title: 'Delete business',
+      message: 'Are you sure you want to delete this business?',
+      confirmText: 'Delete',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -90,7 +90,7 @@ export default function BusinessDetailPage() {
       await api.delete(`/api/businesses/${id}`);
       navigate('/businesses');
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to delete business' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete business' });
     }
   };
 
@@ -237,21 +237,23 @@ export default function BusinessDetailPage() {
               <span className="badge badge-violet">{business.businessType?.name}</span>
             </span>
           </div>
-          <div className="eco-detail-row">
-            <span className="eco-detail-label">Account</span>
-            <span className="eco-detail-value">
-              {business.user ? (
-                <span className="badge badge-green">✓ {business.user.email}</span>
-              ) : (
-                <span className="badge badge-amber">⚠ No account yet</span>
-              )}
-            </span>
-          </div>
+          {canEdit && (
+            <div className="eco-detail-row">
+              <span className="eco-detail-label">Account</span>
+              <span className="eco-detail-value">
+                {business.hasAccount ? (
+                  <span className="badge badge-green">✓ {business.userEmail}</span>
+                ) : (
+                  <span className="badge badge-amber">⚠ No account yet</span>
+                )}
+              </span>
+            </div>
+          )}
 
           <div className="eco-detail-actions" style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
             {isAdmin ? (
               <>
-                {!business.user && (
+                {!business.hasAccount && (
                   <button
                     type="button"
                     onClick={() => {
@@ -284,13 +286,20 @@ export default function BusinessDetailPage() {
                 </Link>
                 <button
                   type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="eco-btn eco-btn-ghost"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
                   onClick={handleDelete}
                   className="eco-btn eco-btn-danger"
                 >
                   Delete
                 </button>
               </>
-            ) : (
+            ) : isOwner ? (
               <>
                 <Link to="/packages/new" className="eco-btn eco-btn-primary">
                   + Add Package
@@ -311,16 +320,18 @@ export default function BusinessDetailPage() {
                 >
                   <i className="bi bi-bar-chart-fill"></i> Statistics
                 </Link>
-                {canEdit && (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditing(true)}
-                    className="eco-btn eco-btn-ghost"
-                  >
-                    Edit
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="eco-btn eco-btn-ghost"
+                >
+                  Edit
+                </button>
               </>
+            ) : (
+              <Link to="/businesses" className="eco-btn eco-btn-ghost">
+                ← Back
+              </Link>
             )}
           </div>
         </div>

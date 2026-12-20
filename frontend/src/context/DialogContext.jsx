@@ -21,10 +21,10 @@ export function DialogProvider({ children }) {
   }, []);
 
   const showConfirm = useCallback(({
-    title = 'Confirmare',
+    title = 'Confirm',
     message,
-    confirmText = 'Confirmă',
-    cancelText = 'Anulează',
+    confirmText = 'Confirm',
+    cancelText = 'Cancel',
     variant = 'primary',
   }) => {
     return new Promise((resolve) => {
@@ -34,7 +34,7 @@ export function DialogProvider({ children }) {
   }, []);
 
   const showAlert = useCallback(({
-    title = 'Atenție',
+    title = 'Notice',
     message,
     buttonText = 'OK',
     variant = 'danger',

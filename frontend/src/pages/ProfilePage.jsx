@@ -85,7 +85,7 @@ export default function ProfilePage() {
     setMessage(null);
 
     if (newPassword && newPassword !== confirmPassword) {
-      notify('error', 'Noua parolă și confirmarea parolei nu se potrivesc.');
+      notify('error', 'The new password and its confirmation do not match.');
       return;
     }
 
@@ -114,7 +114,7 @@ export default function ProfilePage() {
 
       if (emailChanged || passwordChanged) {
         if (!currentPassword) {
-          notify('error', 'Parola curentă este obligatorie pentru a schimba adresa de email sau parola.');
+          notify('error', 'Your current password is required to change your email or password.');
           setSaving(false);
           return;
         }
@@ -135,12 +135,12 @@ export default function ProfilePage() {
       setNewPassword('');
       setConfirmPassword('');
 
-      notify('success', 'Preferințele și datele au fost salvate cu succes!');
+      notify('success', 'Your details and preferences have been saved!');
     } catch (err) {
       const errMsg =
         err.response?.data?.error ||
         err.response?.data?.message ||
-        'A apărut o eroare la salvarea modificărilor.';
+        'An error occurred while saving your changes.';
       notify('error', errMsg);
     } finally {
       setSaving(false);
@@ -151,12 +151,12 @@ export default function ProfilePage() {
     return (
       <div style={{ maxWidth: '600px', margin: '60px auto', textAlign: 'center' }}>
         <div className="eco-card" style={{ padding: '36px' }}>
-          <h2>Autentificare necesară</h2>
+          <h2>Login required</h2>
           <p style={{ color: 'var(--text-muted)', marginBottom: '20px' }}>
-            Trebuie să fii conectat pentru a accesa setările contului.
+            You need to be logged in to access your account settings.
           </p>
           <Link to="/login" className="eco-btn eco-btn-primary">
-            Mergi la Autentificare
+            Go to Login
           </Link>
         </div>
       </div>
@@ -166,7 +166,7 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
-        Se încarcă profilul...
+        Loading profile...
       </div>
     );
   }
@@ -177,9 +177,9 @@ export default function ProfilePage() {
       <div className="eco-page-header" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <h1 style={{ margin: 0, fontSize: '1.75rem' }}>
-            {isAdmin && '🛡️ Cont Administrator'}
-            {isBusiness && '🏪 Cont Comerciant'}
-            {isConsumer && '👤 Profilul Meu & Preferințe'}
+            {isAdmin && '🛡️ Administrator Account'}
+            {isBusiness && '🏪 Business Account'}
+            {isConsumer && '👤 My Profile & Preferences'}
           </h1>
           {isAdmin && (
             <span
@@ -228,9 +228,9 @@ export default function ProfilePage() {
           )}
         </div>
         <p style={{ color: 'var(--text-muted)', margin: '6px 0 0', fontSize: '14px' }}>
-          {isAdmin && 'Gestionează credențialele de securitate și datele de autentificare pentru contul de administrator.'}
-          {isBusiness && 'Gestionează credențialele contului tău asociat companiei.'}
-          {isConsumer && 'Actualizează datele de contact, credențialele contului și preferințele tale de produse.'}
+          {isAdmin && 'Manage the login credentials of the administrator account.'}
+          {isBusiness && 'Manage the login credentials of your business account.'}
+          {isConsumer && 'Update your contact details, login credentials and product preferences.'}
         </p>
       </div>
 
@@ -298,7 +298,7 @@ export default function ProfilePage() {
             className="eco-btn eco-btn-outline"
             style={{ fontSize: '13px', padding: '6px 14px' }}
           >
-            Vezi Pagina Magazinului →
+            View Business Page →
           </Link>
         </div>
       )}
@@ -308,47 +308,47 @@ export default function ProfilePage() {
         {isConsumer && (
           <div className="eco-card" style={{ padding: '24px', marginBottom: '22px' }}>
             <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>👤</span> Date de Contact
+              <span>👤</span> Contact Details
             </h2>
             <div className="row g-3">
               <div className="col-12 col-sm-6">
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Prenume (First Name)
+                  First Name
                 </label>
                 <input
                   type="text"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   required
-                  placeholder="ex: Alex"
+                  placeholder="e.g. Alex"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
               </div>
               <div className="col-12 col-sm-6">
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Nume (Last Name)
+                  Last Name
                 </label>
                 <input
                   type="text"
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value)}
                   required
-                  placeholder="ex: Popescu"
+                  placeholder="e.g. Popescu"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
               </div>
               <div className="col-12">
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  Număr de Telefon
+                  Phone Number
                 </label>
                 <input
                   type="tel"
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                   required
-                  placeholder="ex: 0712345678"
+                  placeholder="e.g. 0712345678"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
                 />
@@ -360,16 +360,16 @@ export default function ProfilePage() {
         {/* Credentials & Security Section (For All Roles) */}
         <div className="eco-card" style={{ padding: '24px', marginBottom: '22px' }}>
           <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span>🔒</span> Autentificare & Securitate
+            <span>🔒</span> Login & Security
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '18px' }}>
-            Modifică adresa de email sau parola contului tău. Pentru orice schimbare de credențiale, este necesară confirmarea prin parola curentă.
+            Change the email address or password of your account. Any credential change must be confirmed with your current password.
           </p>
 
           <div className="row g-3">
             <div className="col-12">
               <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                Adresă de Email
+                Email Address
               </label>
               <input
                 type="email"
@@ -383,16 +383,16 @@ export default function ProfilePage() {
 
             <div className="col-12 col-sm-6">
               <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
-                Noua Parolă
+                New Password
               </label>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
-                (Opțional – lasă gol dacă nu o schimbi)
+                (Optional – leave empty to keep the current one)
               </span>
               <input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Minim 6 caractere"
+                placeholder="At least 6 characters"
                 className="eco-input"
                 style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
               />
@@ -400,16 +400,16 @@ export default function ProfilePage() {
 
             <div className="col-12 col-sm-6">
               <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
-                Confirmă Noua Parolă
+                Confirm New Password
               </label>
               <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '6px' }}>
-                (Repetă noua parolă)
+                (Repeat the new password)
               </span>
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repetă parola nouă"
+                placeholder="Repeat the new password"
                 className="eco-input"
                 style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px' }}
               />
@@ -425,16 +425,16 @@ export default function ProfilePage() {
                 }}
               >
                 <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
-                  Parola Curentă
+                  Current Password
                 </label>
                 <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginBottom: '8px' }}>
-                  Introdu parola actuală pentru a confirma modificarea adresei de email sau a noii parole.
+                  Enter your current password to confirm the new email address or password.
                 </span>
                 <input
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Introdu parola ta actuală"
+                  placeholder="Enter your current password"
                   className="eco-input"
                   style={{ width: '100%', padding: '10px 14px', border: '1px solid var(--border)', borderRadius: '8px', background: '#fff' }}
                 />
@@ -447,15 +447,15 @@ export default function ProfilePage() {
         {isConsumer && (
           <div className="eco-card" style={{ padding: '24px', marginBottom: '22px' }}>
             <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>⭐</span> Magazine & Restaurante Favorite
+              <span>⭐</span> Favorite Shops & Restaurants
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
-              Pachetele de la magazinele tale favorite vor apărea evidențiate pe prima pagină.
+              Packages from your favorite businesses are highlighted on the packages page.
             </p>
 
             <div className="row g-2">
               {allBusinesses.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Nu există magazine disponibile momentan.</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>There are no businesses available at the moment.</div>
               ) : (
                 allBusinesses.map((b) => {
                   const isFav = favoriteBusinessIds.includes(b.id);
@@ -495,15 +495,15 @@ export default function ProfilePage() {
         {isConsumer && (
           <div className="eco-card" style={{ padding: '24px', marginBottom: '22px' }}>
             <h2 style={{ fontSize: '1.15rem', fontWeight: 800, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🏷️</span> Categorii de Mâncare Preferate
+              <span>🏷️</span> Preferred Food Categories
             </h2>
             <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '16px' }}>
-              Selectează categoriile de mâncare care te interesează pentru a fi filtrate automat.
+              Select the food categories you are interested in to filter packages automatically.
             </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {allCategories.length === 0 ? (
-                <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>Nu există categorii disponibile.</div>
+                <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>There are no categories available.</div>
               ) : (
                 allCategories.map((c) => {
                   const isPref = preferredCategoryIds.includes(c.id);
@@ -547,7 +547,7 @@ export default function ProfilePage() {
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)',
             }}
           >
-            {saving ? 'Se salvează...' : 'Salvează Modificările'}
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
       </form>

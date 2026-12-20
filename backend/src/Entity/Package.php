@@ -48,6 +48,23 @@ class Package
     #[ORM\Column(nullable: true)]
     private ?int $weightGrams = null;
 
+    // True when the current discount was applied automatically by the Happy Hour command
+    // (as opposed to a discount set by the business itself)
+    #[ORM\Column(options: ['default' => false])]
+    private bool $happyHourDiscount = false;
+
+    public function isHappyHourDiscount(): bool
+    {
+        return $this->happyHourDiscount;
+    }
+
+    public function setHappyHourDiscount(bool $happyHourDiscount): static
+    {
+        $this->happyHourDiscount = $happyHourDiscount;
+
+        return $this;
+    }
+
     public function getId(): ?int
     {
         return $this->id;

@@ -69,15 +69,7 @@ class OrderRepository extends ServiceEntityRepository
         foreach ($expiredOrders as $order) {
             $package = $order->getPackage();
             if ($package && $package->getBusiness()) {
-                $record = new \App\Entity\SaleRecord();
-                $record->setBusiness($package->getBusiness());
-                $record->setPackageName($package->getName());
-                $record->setPackagePrice($package->getPrice());
-                $record->setCategoryName($package->getCategory()?->getName());
-                $record->setOrderedAt($order->getCreatedAt());
-                $record->setFulfilledAt(new \DateTimeImmutable());
-                $record->setStatus('cancelled');
-                $em->persist($record);
+                $em->persist(\App\Entity\SaleRecord::fromOrder($order, 'cancelled'));
             }
             $em->remove($order);
         }

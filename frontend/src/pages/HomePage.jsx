@@ -114,8 +114,8 @@ export default function HomePage() {
           <Link to="/impact" className="eco-dashboard-tile" style={{ borderTop: '3px solid #06b6d4' }}>
             <div className="eco-dashboard-icon" style={{ background: '#ecfeff', color: '#0891b2' }}>🌱</div>
             <div>
-              <div className="eco-dashboard-label">Impact Mediu</div>
-              <div className="eco-dashboard-sub">Statistici ecologice & hrană salvată</div>
+              <div className="eco-dashboard-label">Environmental Impact</div>
+              <div className="eco-dashboard-sub">Environmental statistics & food saved</div>
             </div>
             <span className="eco-dashboard-arrow">→</span>
           </Link>

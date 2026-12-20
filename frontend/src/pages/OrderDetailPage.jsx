@@ -52,9 +52,9 @@ export default function OrderDetailPage() {
 
   const handleCancel = async () => {
     const confirmed = await showConfirm({
-      title: 'Anulare comandă',
-      message: `Sigur doriți să anulați comanda #${order.id}?`,
-      confirmText: 'Anulează comanda',
+      title: 'Cancel order',
+      message: `Are you sure you want to cancel order #${order.id}?`,
+      confirmText: 'Cancel order',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -64,7 +64,7 @@ export default function OrderDetailPage() {
       await api.delete(`/api/orders/${order.id}/cancel`);
       navigate('/orders');
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to cancel order.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to cancel order.' });
     } finally {
       setActionLoading(false);
     }
@@ -72,9 +72,9 @@ export default function OrderDetailPage() {
 
   const handleFulfill = async () => {
     const confirmed = await showConfirm({
-      title: 'Confirmare ridicare',
-      message: `Confirmați că pachetul din comanda #${order.id} a fost ridicat de client?`,
-      confirmText: 'Confirmă ridicarea',
+      title: 'Confirm pickup',
+      message: `Confirm that the package from order #${order.id} has been picked up by the customer?`,
+      confirmText: 'Confirm pickup',
       variant: 'success',
     });
     if (!confirmed) return;
@@ -84,7 +84,7 @@ export default function OrderDetailPage() {
       await api.post(`/api/orders/${order.id}/fulfill`);
       fetchOrder();
     } catch (err) {
-      await showAlert({ title: 'Eroare', message: err.response?.data?.error || 'Failed to fulfill order.' });
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to fulfill order.' });
     } finally {
       setActionLoading(false);
     }
@@ -191,7 +191,7 @@ export default function OrderDetailPage() {
           <div className="eco-detail-row">
             <span className="eco-detail-label">Customer</span>
             <span className="eco-detail-value">
-              {order.consumer.name || order.consumer.email}
+              {`${order.consumer.firstName ?? ''} ${order.consumer.lastName ?? ''}`.trim() || 'Customer'}
               {order.consumer.phoneNumber ? ` • ${order.consumer.phoneNumber}` : ''}
             </span>
           </div>

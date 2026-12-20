@@ -62,9 +62,9 @@ export default function OrdersPage() {
 
   const handleCancel = async (orderId) => {
     const confirmed = await showConfirm({
-      title: 'Anulare comandă',
-      message: 'Sigur doriți să anulați această comandă?',
-      confirmText: 'Anulează comanda',
+      title: 'Cancel order',
+      message: 'Are you sure you want to cancel this order?',
+      confirmText: 'Cancel order',
       variant: 'danger',
     });
     if (!confirmed) return;
@@ -79,9 +79,9 @@ export default function OrdersPage() {
 
   const handleFulfill = async (orderId) => {
     const confirmed = await showConfirm({
-      title: 'Confirmare ridicare',
-      message: 'Confirmați că acest pachet a fost ridicat de client?',
-      confirmText: 'Confirmă ridicarea',
+      title: 'Confirm pickup',
+      message: 'Confirm that this package has been picked up by the customer?',
+      confirmText: 'Confirm pickup',
       variant: 'success',
     });
     if (!confirmed) return;
@@ -270,7 +270,7 @@ export default function OrdersPage() {
               padding: '0 4px',
               lineHeight: 1,
             }}
-            title="Închide"
+            title="Close"
           >
             ✕
           </button>
@@ -358,7 +358,7 @@ export default function OrdersPage() {
                     {order.consumer && (
                       <div className="eco-order-section">
                         <div className="eco-order-label">Customer</div>
-                        <div className="eco-order-value">{order.consumer.name || order.consumer.email}</div>
+                        <div className="eco-order-value">{`${order.consumer.firstName ?? ''} ${order.consumer.lastName ?? ''}`.trim() || 'Customer'}</div>
                         <div className="eco-order-sub">{order.consumer.phoneNumber}</div>
                       </div>
                     )}
@@ -477,7 +477,7 @@ export default function OrdersPage() {
                     {order.consumer && (
                       <div className="eco-order-section">
                         <div className="eco-order-label">Customer</div>
-                        <div className="eco-order-value">{order.consumer.name || order.consumer.email}</div>
+                        <div className="eco-order-value">{`${order.consumer.firstName ?? ''} ${order.consumer.lastName ?? ''}`.trim() || 'Customer'}</div>
                       </div>
                     )}
                   </div>

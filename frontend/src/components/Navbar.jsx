@@ -12,10 +12,10 @@ export default function Navbar() {
   const handleLogout = async (e) => {
     e.preventDefault();
     const confirmed = await showConfirm({
-      title: 'Deconectare',
-      message: 'Sigur doriți să vă deconectați?',
-      confirmText: 'Deconectare',
-      cancelText: 'Rămân conectat',
+      title: 'Log out',
+      message: 'Are you sure you want to log out?',
+      confirmText: 'Log out',
+      cancelText: 'Stay logged in',
       variant: 'warning',
     });
     if (confirmed) {
@@ -139,7 +139,7 @@ export default function Navbar() {
                     <Link to="/packages"><i className="bi bi-box-seam nav-icon"></i> Packages</Link>
                   </li>
                   <li>
-                    <Link to="/impact"><i className="bi bi-globe-americas nav-icon"></i> Impact Mediu</Link>
+                    <Link to="/impact"><i className="bi bi-globe-americas nav-icon"></i> Environmental Impact</Link>
                   </li>
                   <li>
                     <Link to="/login"><i className="bi bi-key nav-icon"></i> Login</Link>
