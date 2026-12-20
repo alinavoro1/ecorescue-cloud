@@ -6,6 +6,7 @@ namespace App\DataFixtures;
 
 use App\Controller\Api\OrderApiController;
 use App\Entity\Order;
+use App\Util\OpeningHours;
 use App\Entity\Package;
 use App\Entity\SaleRecord;
 use App\Repository\BusinessRepository;
@@ -99,6 +100,12 @@ class ExtraDataFixture extends Fixture
             }
             $orderedPackages[$packageId] = true;
 
+            $createdAt = new \DateTimeImmutable(sprintf('-%d minutes', mt_rand(10, 90)));
+            $pickupDeadline = OpeningHours::pickupDeadline($package->getBusiness()->getOpeningHours(), $createdAt);
+            if ($pickupDeadline === null) {
+                continue; // the store was closed at that time
+            }
+
             $consumer = null;
             foreach ($consumers as $candidate) {
                 if ($activeSlots[spl_object_id($candidate)] > 0) {
@@ -114,10 +121,9 @@ class ExtraDataFixture extends Fixture
             $consumers = array_values(array_filter($consumers, fn ($c) => $c !== $consumer));
             $consumers[] = $consumer;
 
-            $createdAt = new \DateTimeImmutable(sprintf('-%d minutes', mt_rand(10, 90)));
-
             $order = new Order();
             $order->setCreatedAt($createdAt);
+            $order->setPickupDeadline($pickupDeadline);
             $order->setPackage($package);
             $order->setConsumer($consumer);
 
@@ -133,8 +139,10 @@ class ExtraDataFixture extends Fixture
             $business = $businesses[$i % count($businesses)];
             $category = $categories[$i % count($categories)];
 
-            $orderedAt  = new \DateTimeImmutable(sprintf('-%d days -%d hours', mt_rand(1, 30), mt_rand(0, 23)));
-            $fulfilledAt = $orderedAt->modify(sprintf('+%d minutes', mt_rand(20, 110)));
+            [$orderedAt, , $fulfilledAt] = DemoOpeningHours::pastReservation(
+                $business->getOpeningHours(),
+                new \DateTimeImmutable(sprintf('-%d days', mt_rand(1, 30)))
+            );
 
             $record = new SaleRecord();
             $record->setBusiness($business);

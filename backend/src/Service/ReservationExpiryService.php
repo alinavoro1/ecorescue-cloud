@@ -11,7 +11,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * Cancels reservations that were not picked up within the 2h pickup window,
+ * Cancels reservations that were not picked up by their pickup deadline,
  * keeps them in the sale history and asks the worker to notify the customer and the business.
  */
 final class ReservationExpiryService
@@ -32,8 +32,8 @@ final class ReservationExpiryService
         /** @var Order[] $expiredOrders */
         $expiredOrders = $this->orderRepository->createQueryBuilder('o')
             ->where('o.fulfilled_at IS NULL')
-            ->andWhere('o.created_at < :threshold')
-            ->setParameter('threshold', new \DateTimeImmutable('-2 hours'))
+            ->andWhere('o.pickup_deadline < :now')
+            ->setParameter('now', new \DateTimeImmutable())
             ->getQuery()
             ->getResult();
 

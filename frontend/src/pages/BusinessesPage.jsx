@@ -5,6 +5,9 @@ import Pagination from '../components/Pagination';
 import usePagination from '../hooks/usePagination';
 import { useAuth } from '../context/useAuth';
 import CityInput from '../components/CityInput';
+import OpeningHoursInput from '../components/OpeningHoursInput';
+import { OpenStatusBadge } from '../components/OpeningHoursList';
+import { defaultOpeningHours } from '../services/openingHours';
 
 export default function BusinessesPage() {
   const { isAdmin } = useAuth();
@@ -34,6 +37,7 @@ export default function BusinessesPage() {
     businessTypeId: '',
     email: '',
     password: '',
+    openingHours: defaultOpeningHours(),
   });
   const [createError, setCreateError] = useState(null);
   const businessesPage = usePagination(businesses, 15);
@@ -105,6 +109,7 @@ export default function BusinessesPage() {
         businessTypeId: types[0]?.id || '',
         email: '',
         password: '',
+        openingHours: defaultOpeningHours(),
       });
       setReloadKey((k) => k + 1);
     } catch (err) {
@@ -416,6 +421,13 @@ export default function BusinessesPage() {
                   style={{ width: '100%', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
                 />
               </div>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Opening Hours</label>
+                <OpeningHoursInput
+                  value={newBiz.openingHours}
+                  onChange={(openingHours) => setNewBiz({ ...newBiz, openingHours })}
+                />
+              </div>
               <div style={{ display: 'flex', gap: '12px', marginBottom: '20px' }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>User Email (optional)</label>
@@ -475,18 +487,19 @@ export default function BusinessesPage() {
                 <th style={{ textAlign: 'center' }}>No.</th>
                 <th>Phone</th>
                 <th style={{ textAlign: 'center' }}>Type</th>
+                <th>Now</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '30px' }}>
+                  <td colSpan="8" style={{ textAlign: 'center', padding: '30px' }}>
                     <div className="spinner-border text-success" role="status"></div>
                   </td>
                 </tr>
               ) : businesses.length === 0 ? (
                 <tr>
-                  <td colSpan="7">
+                  <td colSpan="8">
                     <div className="eco-empty">No businesses found.</div>
                   </td>
                 </tr>
@@ -498,6 +511,11 @@ export default function BusinessesPage() {
                       <Link to={`/businesses/${b.id}`} className="table-link" style={{ fontWeight: 600 }}>
                         {b.name}
                       </Link>
+                      {b.scheduledDeletionAt && (
+                        <span className="badge" style={{ marginLeft: '6px', background: '#fef2f2', color: '#dc2626' }}>
+                          Deleted at 00:00
+                        </span>
+                      )}
                     </td>
                     <td>{b.city}</td>
                     <td>{b.street}</td>
@@ -505,6 +523,9 @@ export default function BusinessesPage() {
                     <td>{b.phoneNumber}</td>
                     <td style={{ textAlign: 'center' }}>
                       <span className="badge badge-violet">{b.businessType?.name}</span>
+                    </td>
+                    <td>
+                      <OpenStatusBadge openStatus={b.openStatus} />
                     </td>
                   </tr>
                 ))

@@ -20,13 +20,14 @@ with people who want a good meal at a lower price.
 ## ✨ What it does
 
 Businesses publish **surprise packages** made from food they could not sell that day.
-Customers reserve a package, pick it up at the store within **2 hours**, and see how much
+Customers reserve a package, pick it up at the store within **2 hours** (or before closing time), and see how much
 food, CO₂ and money they have saved.
 
 | | |
 |---|---|
 | 🛍️ **Surplus packages** | Name, description, photo, category, weight, discounted and original price |
-| ⏱️ **Pickup window** | A reservation is valid for 2 hours, then the package becomes available again |
+| 🕘 **Opening hours** | Every business has opening hours for each day; packages of closed stores are shown last, faded, and cannot be reserved |
+| ⏱️ **Pickup window** | A reservation is valid for 2 hours — or until the store closes, if that is sooner — then the package becomes available again |
 | 📦 **Package lifetime** | A package can be reserved for 24 hours after it is published |
 | 🌙 **Happy Hour** | Every day at 20:00 unreserved packages get 25% off; prices are restored at 22:00 |
 | 📍 **City first** | Customers and visitors first choose their city, then see only the packages available there |
@@ -162,7 +163,8 @@ php bin/console messenger:consume async scheduler_default
 
 | Time | Command | What it does |
 |---|---|---|
-| every 5 min | `app:orders:expire-reservations` | Cancels reservations not picked up within 2 hours and notifies the customer and the business |
+| every 5 min | `app:orders:expire-reservations` | Cancels reservations not picked up by their deadline and notifies the customer and the business |
+| every hour | `app:businesses:delete-scheduled` | Deletes the businesses an administrator removed during the day (they are due at 00:00; the hourly run catches up if the worker was down) |
 | 20:00 | `app:packages:add-discount` | 25% off active, unreserved packages |
 | 22:00 | `app:packages:remove-discount` | Restores the price of Happy Hour packages that were not reserved |
 | 03:00 | `app:cleanup:expired-data` | Deletes orders and packages older than 30 days |
@@ -190,7 +192,9 @@ After loading the fixtures, every demo account uses the password **`password123`
 - A package can be reserved by **one** customer only; if two customers reserve it at the same moment, the second one gets an error.
 - A customer can hold at most **3 active reservations**; picking one up or cancelling it frees a place.
 - Packages that are reserved, picked up or older than 24 hours **cannot be edited or deleted**.
-- A reservation that is not picked up within **2 hours** expires: the customer and the business are notified and the package becomes available again (while it is under 24 hours old).
+- Reservations are only possible while the store is **open**, and not in its last 15 minutes. The pickup deadline is 2 hours after the reservation or the **closing time**, whichever comes first (a store open 24 hours with 00:00–24:00 days has no closing time).
+- A business must set its **opening hours** for every day when it is created (closed, an interval, or open 24 hours); the business or an administrator can change them later.
+- A reservation that is not picked up by its **pickup deadline** expires: the customer and the business are notified and the package becomes available again (while it is under 24 hours old).
 - A picked-up order **cannot be cancelled**, and an expired reservation cannot be marked as picked up.
 - Categories and business types that are still in use **cannot be deleted**.
 - Every pickup and cancellation is stored in the **sale history**, which feeds the statistics and impact pages; each pickup is counted once.
@@ -198,7 +202,9 @@ After loading the fixtures, every demo account uses the password **`password123`
 - Each login creates its own session, so logging in on another device does not log you out. Logging out ends only the current session; changing the password ends all the others.
 - After **5 wrong passwords** in 15 minutes the login for that email is blocked for a while (per IP address).
 - **Forgot password:** the user gets an email with a link valid for 1 hour, usable once; setting the new password logs out every device. The answer is the same whether or not the email has an account, and at most 3 links can be requested per 15 minutes.
-- Deleting a customer cancels their active reservations; their picked-up orders stay in the history without the customer's name.
+- Deleting a customer (by an administrator, or by the customer from **My Account**, with their password) cancels their active reservations; their picked-up orders stay in the history without the customer's name. Business and admin accounts cannot delete themselves.
+- When an administrator deletes a **business**, it is removed at the next **midnight**, after the day's pickups. Until then it cannot publish packages or take reservations and its offers are hidden; the administrator can still cancel the deletion. At midnight the reservations not picked up are cancelled (customers are notified), and the business, its packages and its login are deleted; its sales stay in the platform's impact figures.
+- Changing the email or password and deleting the account need the current password; after 5 wrong tries it is blocked for a while, like the login.
 - Customers and visitors browse **one city at a time**; the chosen city is remembered on the device. Businesses and administrators see all their packages directly.
 
 ---

@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { photoUrl as toPhotoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
+import OpeningHoursList, { OpenStatusBadge } from '../components/OpeningHoursList';
 
 export default function PackageDetailPage() {
   const { id } = useParams();
@@ -269,6 +270,19 @@ export default function PackageDetailPage() {
             </span>
           </div>
 
+          {pkg.business?.openingHours && (
+            <div className="eco-detail-row">
+              <span className="eco-detail-label">Pickup hours</span>
+              <span className="eco-detail-value">
+                <OpenStatusBadge openStatus={pkg.business.openStatus} style={{ marginBottom: '8px' }} />
+                <OpeningHoursList hours={pkg.business.openingHours} />
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '6px' }}>
+                  After reserving you have 2 hours to pick the package up, or until closing time if the store closes sooner.
+                </div>
+              </span>
+            </div>
+          )}
+
           <div className="eco-detail-row">
             <span className="eco-detail-label">Created</span>
             <span className="eco-detail-value">{formatDate(pkg.createdAt)}</span>
@@ -280,8 +294,9 @@ export default function PackageDetailPage() {
                 type="button"
                 onClick={handleOrder}
                 className="eco-btn eco-btn-primary"
+                disabled={pkg.business?.openStatus && !pkg.business.openStatus.isOpenNow}
               >
-                Order Now
+                {pkg.business?.openStatus && !pkg.business.openStatus.isOpenNow ? 'Store closed right now' : 'Order Now'}
               </button>
             )}
 

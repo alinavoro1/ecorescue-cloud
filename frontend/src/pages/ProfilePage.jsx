@@ -1,11 +1,44 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { useAuth } from '../context/useAuth';
+import { useDialog } from '../context/useDialog';
 
 export default function ProfilePage() {
-  const { user, isAuthenticated, isConsumer, isAdmin, isBusiness, updateCurrentUser } = useAuth();
+  const { user, isAuthenticated, isConsumer, isAdmin, isBusiness, updateCurrentUser, logout } = useAuth();
+  const { showConfirm, showAlert } = useDialog();
+  const navigate = useNavigate();
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
+  const handleDeleteAccount = async (e) => {
+    e.preventDefault();
+    setDeleteError(null);
+    if (!deletePassword) {
+      setDeleteError('Please enter your password to delete your account.');
+      return;
+    }
+    const confirmed = await showConfirm({
+      title: 'Delete your account',
+      message: 'Your account, favorites and preferences will be deleted for good. Active reservations will be cancelled. This cannot be undone.',
+      confirmText: 'Delete my account',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    setDeleting(true);
+    try {
+      const res = await api.delete('/api/auth/account', { data: { password: deletePassword } });
+      logout();
+      await showAlert({ title: 'Account deleted', message: res.data.message });
+      navigate('/');
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || 'Failed to delete the account.');
+    } finally {
+      setDeleting(false);
+    }
+  };
   // Only customers have extra profile data to load
   const [loading, setLoading] = useState(() => Boolean(user && isConsumer));
   const [saving, setSaving] = useState(false);
@@ -558,6 +591,40 @@ export default function ProfilePage() {
           </button>
         </div>
       </form>
+
+      {isConsumer && !isAdmin && !isBusiness && (
+        <form onSubmit={handleDeleteAccount} className="eco-form-card" style={{ marginTop: '28px', border: '1px solid #fecaca' }}>
+          <p className="eco-form-title" style={{ color: 'var(--danger)' }}>
+            <i className="bi bi-trash3" style={{ marginRight: '8px' }}></i>Delete account
+          </p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginTop: 0 }}>
+            Deletes your account and personal data. Active reservations are cancelled; the stores keep the anonymous history of
+            the packages you picked up.
+          </p>
+          {deleteError && (
+            <div style={{ background: '#fee', border: '1px solid #fca', borderRadius: 'var(--radius-sm)', padding: '10px 14px', marginBottom: '14px', color: 'var(--danger)', fontSize: '14px' }}>
+              ⚠️ {deleteError}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: '220px' }}>
+              <label htmlFor="deletePassword" style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Your password</label>
+              <input
+                id="deletePassword"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                className="eco-input"
+                style={{ width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)' }}
+              />
+            </div>
+            <button type="submit" disabled={deleting} className="eco-btn eco-btn-danger">
+              {deleting ? 'Deleting...' : 'Delete my account'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

@@ -9,6 +9,7 @@ use App\Entity\BusinessType;
 use App\Entity\Category;
 use App\Entity\Consumer;
 use App\Entity\Order;
+use App\Util\OpeningHours;
 use App\Entity\Package;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
@@ -59,6 +60,7 @@ class AppFixtures extends Fixture
         $business1->setHouseNumber('12A');
         $business1->setPhoneNumber('0740123456');
         $business1->setBusinessType($restaurantType);
+        $business1->setOpeningHours(DemoOpeningHours::forBusiness($business1->getName()));
         $manager->persist($business1);
 
         $business2 = new Business();
@@ -68,6 +70,7 @@ class AppFixtures extends Fixture
         $business2->setHouseNumber('5');
         $business2->setPhoneNumber('0741987654');
         $business2->setBusinessType($bakeryType);
+        $business2->setOpeningHours(DemoOpeningHours::forBusiness($business2->getName()));
         $manager->persist($business2);
 
         $business3 = new Business();
@@ -77,6 +80,7 @@ class AppFixtures extends Fixture
         $business3->setHouseNumber('22');
         $business3->setPhoneNumber('0745112233');
         $business3->setBusinessType($cafeType);
+        $business3->setOpeningHours(DemoOpeningHours::forBusiness($business3->getName()));
         $manager->persist($business3);
 
         $business4 = new Business();
@@ -86,6 +90,7 @@ class AppFixtures extends Fixture
         $business4->setHouseNumber('101');
         $business4->setPhoneNumber('0746998877');
         $business4->setBusinessType($groceryType);
+        $business4->setOpeningHours(DemoOpeningHours::forBusiness($business4->getName()));
         $manager->persist($business4);
 
         $business5 = new Business();
@@ -95,6 +100,7 @@ class AppFixtures extends Fixture
         $business5->setHouseNumber('9');
         $business5->setPhoneNumber('0747556644');
         $business5->setBusinessType($restaurantType);
+        $business5->setOpeningHours(DemoOpeningHours::forBusiness($business5->getName()));
         $manager->persist($business5);
 
         // Businesses in other cities, so the city picker has more than one choice
@@ -105,6 +111,7 @@ class AppFixtures extends Fixture
         $business6->setHouseNumber('14');
         $business6->setPhoneNumber('0748123456');
         $business6->setBusinessType($bakeryType);
+        $business6->setOpeningHours(DemoOpeningHours::forBusiness($business6->getName()));
         $manager->persist($business6);
 
         $business7 = new Business();
@@ -114,6 +121,7 @@ class AppFixtures extends Fixture
         $business7->setHouseNumber('3');
         $business7->setPhoneNumber('0749234567');
         $business7->setBusinessType($restaurantType);
+        $business7->setOpeningHours(DemoOpeningHours::forBusiness($business7->getName()));
         $manager->persist($business7);
 
         $business8 = new Business();
@@ -123,6 +131,7 @@ class AppFixtures extends Fixture
         $business8->setHouseNumber('27');
         $business8->setPhoneNumber('0750345678');
         $business8->setBusinessType($groceryType);
+        $business8->setOpeningHours(DemoOpeningHours::forBusiness($business8->getName()));
         $manager->persist($business8);
 
         // --- Consumers ---
@@ -211,8 +220,16 @@ class AppFixtures extends Fixture
 
         // Use 16 of the 18 packages for orders, cycling through consumers.
         for ($i = 0; $i < 16; $i++) {
+            // Only while the store was open; the pickup deadline follows the opening hours
+            $createdAt = new \DateTimeImmutable(sprintf('-%d hours', $i * 3));
+            $pickupDeadline = OpeningHours::pickupDeadline($packages[$i]->getBusiness()->getOpeningHours(), $createdAt);
+            if ($pickupDeadline === null) {
+                continue;
+            }
+
             $order = new Order();
-            $order->setCreatedAt(new \DateTimeImmutable(sprintf('-%d hours', $i * 3)));
+            $order->setCreatedAt($createdAt);
+            $order->setPickupDeadline($pickupDeadline);
             $order->setPackage($packages[$i]);
             $order->setConsumer($consumers[$i % count($consumers)]);
             $manager->persist($order);

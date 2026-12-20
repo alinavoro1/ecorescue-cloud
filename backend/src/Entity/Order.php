@@ -3,10 +3,12 @@
 namespace App\Entity;
 
 use App\Repository\OrderRepository;
+use App\Util\OpeningHours;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: OrderRepository::class)]
 #[ORM\Table(name: '`order`')]
+#[ORM\HasLifecycleCallbacks]
 class Order
 {
     #[ORM\Id]
@@ -28,6 +30,13 @@ class Order
 
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $fulfilled_at = null;
+
+    /**
+     * Until when the customer can pick the package up: two hours after the reservation,
+     * but not later than the store's closing time that day.
+     */
+    #[ORM\Column]
+    private ?\DateTimeImmutable $pickup_deadline = null;
 
     public function getId(): ?int
     {
@@ -84,5 +93,35 @@ class Order
     public function isFulfilled(): bool
     {
         return $this->fulfilled_at !== null;
+    }
+
+    public function getPickupDeadline(): ?\DateTimeImmutable
+    {
+        return $this->pickup_deadline ?? $this->created_at?->modify(OpeningHours::PICKUP_WINDOW);
+    }
+
+    public function setPickupDeadline(\DateTimeImmutable $pickupDeadline): static
+    {
+        $this->pickup_deadline = $pickupDeadline;
+
+        return $this;
+    }
+
+    public function isPickupOverdue(?\DateTimeImmutable $now = null): bool
+    {
+        $deadline = $this->getPickupDeadline();
+
+        return $deadline !== null && $deadline < ($now ?? new \DateTimeImmutable());
+    }
+
+    /**
+     * Orders created without an explicit deadline (demo data, old code paths) get the default two hours.
+     */
+    #[ORM\PrePersist]
+    public function setDefaultPickupDeadline(): void
+    {
+        if ($this->pickup_deadline === null && $this->created_at !== null) {
+            $this->pickup_deadline = $this->created_at->modify(OpeningHours::PICKUP_WINDOW);
+        }
     }
 }

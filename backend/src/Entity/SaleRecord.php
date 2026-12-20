@@ -13,8 +13,9 @@ class SaleRecord
     #[ORM\Column]
     private ?int $id = null;
 
+    // Nullable so the history (and the platform's impact figures) stay when a business is deleted
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?Business $business = null;
 
     #[ORM\Column(length: 100)]

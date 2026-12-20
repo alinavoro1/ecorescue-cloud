@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import api, { photoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 import CityInput from '../components/CityInput';
+import OpeningHoursInput from '../components/OpeningHoursInput';
+import OpeningHoursList, { OpenStatusBadge } from '../components/OpeningHoursList';
+import { defaultOpeningHours } from '../services/openingHours';
 
 export default function BusinessDetailPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { user, isBusiness, isAdmin } = useAuth();
   const { showConfirm, showAlert } = useDialog();
   const [business, setBusiness] = useState(null);
@@ -38,6 +40,7 @@ export default function BusinessDetailPage() {
         houseNumber: bRes.data.houseNumber || '',
         phoneNumber: bRes.data.phoneNumber || '',
         businessTypeId: bRes.data.businessType?.id || '',
+        openingHours: bRes.data.openingHours && Object.keys(bRes.data.openingHours).length ? bRes.data.openingHours : defaultOpeningHours(),
       });
       setTypes(tRes.data);
     }).catch((err) => {
@@ -84,16 +87,27 @@ export default function BusinessDetailPage() {
   const handleDelete = async () => {
     const confirmed = await showConfirm({
       title: 'Delete business',
-      message: 'Are you sure you want to delete this business?',
-      confirmText: 'Delete',
+      message:
+        'The business and its login will be deleted tonight at 00:00, after the day\'s pickups. Until then it cannot publish packages or take new reservations, '
+        + 'and its offers are hidden. Reservations that are not picked up by midnight are cancelled and the customers notified. The sales history stays in the statistics.',
+      confirmText: 'Delete at midnight',
       variant: 'danger',
     });
     if (!confirmed) return;
     try {
-      await api.delete(`/api/businesses/${id}`);
-      navigate('/businesses');
+      const res = await api.delete(`/api/businesses/${id}`);
+      setBusiness((prev) => ({ ...prev, ...res.data.business }));
     } catch (err) {
       await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to delete business' });
+    }
+  };
+
+  const handleCancelDeletion = async () => {
+    try {
+      const res = await api.post(`/api/businesses/${id}/cancel-deletion`);
+      setBusiness((prev) => ({ ...prev, ...res.data.business }));
+    } catch (err) {
+      await showAlert({ title: 'Error', message: err.response?.data?.error || 'Failed to cancel the deletion' });
     }
   };
 
@@ -118,12 +132,26 @@ export default function BusinessDetailPage() {
         <h1>{business.name}</h1>
       </div>
 
+      {business.scheduledDeletionAt && (
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: 'var(--radius-md, 10px)', padding: '14px 18px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <i className="bi bi-exclamation-triangle-fill"></i>
+          <span style={{ flex: 1 }}>
+            This business will be <strong>deleted tonight at 00:00</strong>. It takes no new packages or reservations; reservations not picked up by then will be cancelled.
+          </span>
+          {isAdmin && (
+            <button type="button" onClick={handleCancelDeletion} className="eco-btn eco-btn-ghost" style={{ background: '#fff' }}>
+              Cancel deletion
+            </button>
+          )}
+        </div>
+      )}
+
       {isEditing ? (
         <div className="eco-form-card" style={{ marginBottom: '32px' }}>
           <p className="eco-form-title">Edit Business Details</p>
           <form onSubmit={handleUpdate}>
             <div className="eco-form-group" style={{ marginBottom: '14px' }}>
-              <label>Business Name</label>
+              <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Business Name</label>
               <input
                 type="text"
                 value={editData.name}
@@ -134,7 +162,7 @@ export default function BusinessDetailPage() {
             </div>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '14px' }}>
               <div style={{ flex: 1 }}>
-                <label>City</label>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>City</label>
                 <CityInput
                   value={editData.city}
                   onChange={(e) => setEditData({ ...editData, city: e.target.value })}
@@ -143,7 +171,7 @@ export default function BusinessDetailPage() {
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label>Business Type</label>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Business Type</label>
                 <select
                   value={editData.businessTypeId}
                   onChange={(e) => setEditData({ ...editData, businessTypeId: e.target.value })}
@@ -157,7 +185,7 @@ export default function BusinessDetailPage() {
             </div>
             <div style={{ display: 'flex', gap: '12px', marginBottom: '14px' }}>
               <div style={{ flex: 2 }}>
-                <label>Street</label>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Street</label>
                 <input
                   type="text"
                   value={editData.street}
@@ -167,7 +195,7 @@ export default function BusinessDetailPage() {
                 />
               </div>
               <div style={{ flex: 1 }}>
-                <label>House No.</label>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>House No.</label>
                 <input
                   type="text"
                   value={editData.houseNumber}
@@ -177,8 +205,15 @@ export default function BusinessDetailPage() {
                 />
               </div>
             </div>
+            <div className="eco-form-group" style={{ marginBottom: '14px' }}>
+              <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Opening Hours</label>
+              <OpeningHoursInput
+                value={editData.openingHours}
+                onChange={(openingHours) => setEditData({ ...editData, openingHours })}
+              />
+            </div>
             <div className="eco-form-group" style={{ marginBottom: '20px' }}>
-              <label>Phone Number</label>
+              <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Phone Number</label>
               <input
                 type="text"
                 value={editData.phoneNumber}
@@ -239,6 +274,13 @@ export default function BusinessDetailPage() {
               <span className="badge badge-violet">{business.businessType?.name}</span>
             </span>
           </div>
+          <div className="eco-detail-row">
+            <span className="eco-detail-label">Opening Hours</span>
+            <span className="eco-detail-value">
+              <OpenStatusBadge openStatus={business.openStatus} style={{ marginBottom: '8px' }} />
+              <OpeningHoursList hours={business.openingHours} />
+            </span>
+          </div>
           {canEdit && (
             <div className="eco-detail-row">
               <span className="eco-detail-label">Account</span>
@@ -293,13 +335,15 @@ export default function BusinessDetailPage() {
                 >
                   Edit
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="eco-btn eco-btn-danger"
-                >
-                  Delete
-                </button>
+                {!business.scheduledDeletionAt && (
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="eco-btn eco-btn-danger"
+                  >
+                    Delete
+                  </button>
+                )}
               </>
             ) : isOwner ? (
               <>

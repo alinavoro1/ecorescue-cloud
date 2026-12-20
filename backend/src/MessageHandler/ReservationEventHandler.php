@@ -70,7 +70,9 @@ final class ReservationEventHandler
     {
         if ($customer) {
             $this->notify($customer, $event, 'reservation_cancelled', 'Reservation cancelled ⚠️', sprintf(
-                'Your reservation for the package "%s" from "%s" has been cancelled.',
+                $event->cancelledBy === Event::BY_BUSINESS_DELETION
+                    ? 'Your reservation for the package "%s" was cancelled because "%s" is no longer on EcoRescue.'
+                    : 'Your reservation for the package "%s" from "%s" has been cancelled.',
                 $event->packageName,
                 $event->businessName
             ));
@@ -94,6 +96,10 @@ final class ReservationEventHandler
                 Event::BY_ACCOUNT_DELETION => [
                     'Reservation cancelled by an administrator ⚠️',
                     sprintf('Reservation #%d for the package "%s" was cancelled because the customer account was deleted.', $event->orderId, $event->packageName),
+                ],
+                Event::BY_CUSTOMER_ACCOUNT_DELETION => [
+                    'Reservation cancelled ⚠️',
+                    sprintf('Reservation #%d for the package "%s" was cancelled because the customer deleted their account.', $event->orderId, $event->packageName),
                 ],
                 default => [
                     'Reservation cancelled by the customer ⚠️',
@@ -130,9 +136,10 @@ final class ReservationEventHandler
     {
         if ($customer) {
             $this->notify($customer, $event, 'reservation_expired', 'Reservation expired ⌛', sprintf(
-                'Your reservation for the package "%s" from "%s" expired because it was not picked up within 2 hours.',
+                'Your reservation for the package "%s" from "%s" expired because it was not picked up by %s.',
                 $event->packageName,
-                $event->businessName
+                $event->businessName,
+                $event->pickupDeadline
             ));
         }
 

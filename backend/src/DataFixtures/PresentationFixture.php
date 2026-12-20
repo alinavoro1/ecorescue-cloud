@@ -79,16 +79,22 @@ class PresentationFixture extends Fixture
             $package->setDescription('Past fulfilled package');
             $package->setPrice(round(mt_rand(1000, 2500) / 100, 2));
             $package->setPhoto(null);
-            $package->setCreatedAt(new \DateTimeImmutable(sprintf('- %d days', $i + 1)));
+            // Reserved and picked up while the store was open
+            [$reservedAt, $deadline, $pickedUpAt] = DemoOpeningHours::pastReservation(
+                $business->getOpeningHours(),
+                new \DateTimeImmutable(sprintf('-%d days', $i + 1))
+            );
+            $package->setCreatedAt($reservedAt->modify('-1 hour'));
             $package->setCategory($category);
             $package->setBusiness($business);
             $manager->persist($package);
 
             $order = new Order();
-            $order->setCreatedAt(new \DateTimeImmutable(sprintf('- %d days - 2 hours', $i + 1)));
+            $order->setCreatedAt($reservedAt);
+            $order->setPickupDeadline($deadline);
             $order->setPackage($package);
             $order->setConsumer($consumer);
-            $order->setFulfilledAt(new \DateTimeImmutable(sprintf('- %d days', $i + 1)));
+            $order->setFulfilledAt($pickedUpAt);
             $manager->persist($order);
             // Same as the real flow: fulfilling an order always creates a sale record
             $manager->persist(SaleRecord::fromOrder($order, 'fulfilled'));
@@ -99,8 +105,10 @@ class PresentationFixture extends Fixture
             $business = $businesses[$i % count($businesses)];
             $category = $categories[$i % count($categories)];
 
-            $orderedAt  = new \DateTimeImmutable(sprintf('- %d days - %d hours', mt_rand(1, 5), mt_rand(1, 10)));
-            $fulfilledAt = $orderedAt->modify(sprintf('+ %d minutes', mt_rand(15, 60)));
+            [$orderedAt, , $fulfilledAt] = DemoOpeningHours::pastReservation(
+                $business->getOpeningHours(),
+                new \DateTimeImmutable(sprintf('-%d days', mt_rand(1, 5)))
+            );
 
             $record = new SaleRecord();
             $record->setBusiness($business);

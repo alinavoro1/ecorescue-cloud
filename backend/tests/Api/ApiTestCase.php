@@ -34,6 +34,10 @@ abstract class ApiTestCase extends WebTestCase
             // DDL in migrations commits implicitly on MySQL; start the fixtures on a fresh connection
             static::getContainer()->get('doctrine.dbal.default_connection')->close();
             $this->runCommand(['command' => 'doctrine:fixtures:load', '--no-interaction' => true]);
+            // The demo stores have real opening hours; make them non-stop so the tests do not depend on the time
+            // they run at (the opening hours tests set their own hours)
+            static::getContainer()->get('doctrine.dbal.default_connection')
+                ->executeStatement('UPDATE business SET opening_hours = ?', [json_encode(self::nonStopHours())]);
             self::$preparedClasses[static::class] = true;
         }
 
@@ -93,6 +97,13 @@ abstract class ApiTestCase extends WebTestCase
         return $data['token'];
     }
 
+    protected function firstBusinessTypeId(): int
+    {
+        [, $types] = $this->api('GET', '/api/business-types');
+
+        return $types[0]['id'];
+    }
+
     protected function firstCategoryId(): int
     {
         [, $categories] = $this->api('GET', '/api/categories');
@@ -116,6 +127,33 @@ abstract class ApiTestCase extends WebTestCase
         $this->assertSame(201, $status, 'Package creation failed: ' . json_encode($data));
 
         return $data;
+    }
+
+    /**
+     * Opening hours in the format the API expects: the same interval every day.
+     */
+    protected static function hoursEveryDay(string $open, string $close): array
+    {
+        return array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], ['open' => $open, 'close' => $close]);
+    }
+
+    protected static function nonStopHours(): array
+    {
+        return self::hoursEveryDay('00:00', '24:00');
+    }
+
+    protected function notificationTitles(string $token): array
+    {
+        [, $data] = $this->api('GET', '/api/notifications', $token);
+
+        return array_column($data['notifications'], 'title');
+    }
+
+    protected function notificationMessages(string $token): array
+    {
+        [, $data] = $this->api('GET', '/api/notifications', $token);
+
+        return array_column($data['notifications'], 'message');
     }
 
     protected function entityManager(): \Doctrine\ORM\EntityManagerInterface

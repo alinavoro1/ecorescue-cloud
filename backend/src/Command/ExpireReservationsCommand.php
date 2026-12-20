@@ -12,7 +12,7 @@ use Symfony\Component\Scheduler\Attribute\AsCronTask;
 
 #[AsCommand(
     name: 'app:orders:expire-reservations',
-    description: 'Cancels reservations that were not picked up within 2 hours and notifies customers and businesses',
+    description: 'Cancels reservations that were not picked up by their pickup deadline and notifies customers and businesses',
 )]
 #[AsCronTask('*/5 * * * *')]
 class ExpireReservationsCommand extends Command

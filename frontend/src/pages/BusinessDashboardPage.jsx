@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { OpenStatusBadge } from '../components/OpeningHoursList';
 import api from '../services/api';
 import Pagination from '../components/Pagination';
 import usePagination from '../hooks/usePagination';
@@ -131,6 +132,7 @@ export default function BusinessDashboardPage() {
             <p style={{ color: 'var(--text-muted)', margin: '6px 0 0', fontSize: '14px' }}>
               {business.city}, {business.street} • Manage packages, track reservations and impact
             </p>
+            <OpenStatusBadge openStatus={business.openStatus} style={{ marginTop: '8px' }} />
           </div>
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -146,6 +148,14 @@ export default function BusinessDashboardPage() {
           </div>
         </div>
       </div>
+
+      {business.scheduledDeletionAt && (
+        <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: '10px', padding: '14px 18px', marginBottom: '20px', fontSize: '14px' }}>
+          <i className="bi bi-exclamation-triangle-fill" style={{ marginRight: '8px' }}></i>
+          An administrator has removed this business from EcoRescue. It will be <strong>deleted tonight at 00:00</strong> together with this account.
+          Customers can still pick up their reservations until then; new packages and reservations are no longer possible.
+        </div>
+      )}
 
       {message && (
         <div

@@ -32,6 +32,7 @@ class PackageRepository extends ServiceEntityRepository
             ->leftJoin('p.consumer_order', 'co')
             ->where('co.id IS NULL')
             ->andWhere('p.created_at >= :expiresAt')
+            ->andWhere('b.scheduled_deletion_at IS NULL')
             ->setParameter('expiresAt', new \DateTimeImmutable('-24 hours'))
             ->groupBy('b.city')
             ->getQuery()
@@ -59,6 +60,7 @@ class PackageRepository extends ServiceEntityRepository
             $qb->leftJoin('p.consumer_order', 'co')
                 ->andWhere('co.id IS NULL')
                 ->andWhere('p.created_at >= :expiresAt')
+                ->andWhere('b.scheduled_deletion_at IS NULL')
                 ->setParameter('expiresAt', $expiresAt);
         }
         if ($business) {
@@ -141,6 +143,7 @@ class PackageRepository extends ServiceEntityRepository
             ->where('p.business IN (:businesses)')
             ->andWhere('co.id IS NULL')
             ->andWhere('p.created_at >= :expiresAt')
+            ->andWhere('b.scheduled_deletion_at IS NULL')
             ->setParameter('businesses', $businesses->toArray())
             ->setParameter('expiresAt', new \DateTimeImmutable('-24 hours'));
 

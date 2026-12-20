@@ -4,13 +4,12 @@ namespace App\Controller\Api;
 
 use App\Entity\Consumer;
 use App\Entity\Order;
-use App\Entity\SaleRecord;
-use App\Message\ReservationEventMessage;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\CategoryRepository;
 use App\Repository\ConsumerRepository;
 use App\Repository\UserRepository;
+use App\Service\AccountDeletionService;
 use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -18,7 +17,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
-use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api', name: 'api_consumers_')]
@@ -162,9 +160,7 @@ final class ConsumerApiController extends AbstractController
     public function delete(
         int $id,
         ConsumerRepository $consumerRepository,
-        UserRepository $userRepository,
-        EntityManagerInterface $em,
-        MessageBusInterface $bus
+        AccountDeletionService $accountDeletionService
     ): JsonResponse {
         $this->denyAccessUnlessGranted('ROLE_ADMIN');
 
@@ -173,38 +169,7 @@ final class ConsumerApiController extends AbstractController
             return new JsonResponse(['error' => 'Consumer not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $events = [];
-        foreach ($consumer->getOrders()->toArray() as $order) {
-            if ($order->isFulfilled()) {
-                // Keep picked-up orders (the package must not become available again); only unlink the customer
-                $order->setConsumer(null);
-                continue;
-            }
-
-            // Active reservation: cancel it like a normal cancellation so the package is free again
-            $package = $order->getPackage();
-            $business = $package?->getBusiness();
-            if ($package && $business) {
-                // The customer is being deleted, so the history row is not linked to them
-                $em->persist(SaleRecord::fromOrder($order, 'cancelled')->setConsumer(null));
-                $businessUser = $userRepository->findOneBy(['business' => $business]);
-                // (the customer account is deleted, so only the business gets notified)
-                $events[] = ReservationEventMessage::fromOrder($order, ReservationEventMessage::CANCELLED, $businessUser?->getId(), ReservationEventMessage::BY_ACCOUNT_DELETION);
-            }
-            $package?->releaseOrder();
-            $em->remove($order);
-        }
-
-        $user = $consumer->getUser();
-        if ($user) {
-            $em->remove($user);
-        }
-        $em->remove($consumer);
-        $em->flush();
-
-        foreach ($events as $event) {
-            $bus->dispatch($event);
-        }
+        $accountDeletionService->deleteConsumer($consumer);
 
         return new JsonResponse(['message' => 'Consumer deleted successfully']);
     }
@@ -342,9 +307,7 @@ final class ConsumerApiController extends AbstractController
             return 'fulfilled';
         }
 
-        $limit = $order->getCreatedAt()?->modify('+2 hours');
-
-        return ($limit !== null && $limit > new \DateTimeImmutable()) ? 'ongoing' : 'expired';
+        return $order->isPickupOverdue() ? 'expired' : 'ongoing';
     }
 }
 

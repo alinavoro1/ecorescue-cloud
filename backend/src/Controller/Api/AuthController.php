@@ -6,9 +6,11 @@ use App\Entity\ApiToken;
 use App\Entity\Consumer;
 use App\Entity\PasswordResetToken;
 use App\Entity\User;
+use App\Message\ReservationEventMessage;
 use App\Repository\ApiTokenRepository;
 use App\Repository\PasswordResetTokenRepository;
 use App\Repository\UserRepository;
+use App\Service\AccountDeletionService;
 use App\Service\EcoMailer;
 use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
@@ -163,7 +165,8 @@ final class AuthController extends AbstractController
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
         EntityManagerInterface $entityManager,
-        ApiTokenRepository $apiTokenRepository
+        ApiTokenRepository $apiTokenRepository,
+        RateLimiterFactoryInterface $loginLimiter
     ): JsonResponse {
         /** @var User|null $user */
         $user = $this->getUser();
@@ -172,7 +175,7 @@ final class AuthController extends AbstractController
         }
 
         $data = json_decode($request->getContent(), true) ?? [];
-        $currentPassword = $data['currentPassword'] ?? '';
+        $currentPassword = (string) ($data['currentPassword'] ?? '');
         $newEmail = trim($data['email'] ?? '');
         $newPassword = $data['newPassword'] ?? '';
 
@@ -197,11 +200,11 @@ final class AuthController extends AbstractController
 
         // Require current password when altering email or password
         if ($emailChanged || $passwordChanged) {
-            if (empty($currentPassword)) {
+            if ($currentPassword === '') {
                 return new JsonResponse(['error' => 'Your current password is required to change your email or password.'], Response::HTTP_BAD_REQUEST);
             }
-            if (!$passwordHasher->isPasswordValid($user, $currentPassword)) {
-                return new JsonResponse(['error' => 'The current password you entered is incorrect.'], Response::HTTP_BAD_REQUEST);
+            if ($passwordError = $this->checkCurrentPassword($user, $currentPassword, $passwordHasher, $loginLimiter)) {
+                return $passwordError;
             }
         }
 
@@ -239,6 +242,46 @@ final class AuthController extends AbstractController
             'message' => 'Your profile has been updated successfully!',
             'user' => $this->serializeUser($user),
         ]);
+    }
+
+    /**
+     * A customer deletes their own account. Active reservations are cancelled and the stores notified;
+     * picked-up orders stay in the stores' history without the customer's name.
+     * Business accounts are removed by an administrator, admin accounts cannot delete themselves.
+     */
+    #[Route('/account', name: 'delete_account', methods: ['DELETE'])]
+    public function deleteAccount(
+        Request $request,
+        UserPasswordHasherInterface $passwordHasher,
+        RateLimiterFactoryInterface $loginLimiter,
+        AccountDeletionService $accountDeletionService
+    ): JsonResponse {
+        /** @var User|null $user */
+        $user = $this->getUser();
+        if (!$user) {
+            return new JsonResponse(['error' => 'Not authenticated'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $consumer = $user->getConsumer();
+        if (!$consumer || $this->isGranted('ROLE_ADMIN') || $this->isGranted('ROLE_BUSINESS')) {
+            return new JsonResponse(
+                ['error' => 'Only customer accounts can be deleted here. Business accounts are removed by an administrator.'],
+                Response::HTTP_FORBIDDEN
+            );
+        }
+
+        $data = json_decode($request->getContent(), true) ?? [];
+        $password = (string) ($data['password'] ?? '');
+        if ($password === '') {
+            return new JsonResponse(['error' => 'Please enter your password to delete your account.'], Response::HTTP_BAD_REQUEST);
+        }
+        if ($passwordError = $this->checkCurrentPassword($user, $password, $passwordHasher, $loginLimiter)) {
+            return $passwordError;
+        }
+
+        $accountDeletionService->deleteConsumer($consumer, ReservationEventMessage::BY_CUSTOMER_ACCOUNT_DELETION);
+
+        return new JsonResponse(['message' => 'Your account has been deleted. Thank you for helping reduce food waste!']);
     }
 
     #[Route('/logout', name: 'logout', methods: ['POST'])]
@@ -333,6 +376,33 @@ final class AuthController extends AbstractController
         $loginLimiter->create(mb_strtolower($user->getEmail()) . '|' . $request->getClientIp())->reset();
 
         return new JsonResponse(['message' => 'Your password has been changed. You can now log in with the new password.']);
+    }
+
+    /**
+     * Checks the password of a logged-in user (profile changes, account deletion).
+     * Wrong guesses count like failed logins, so the password cannot be guessed from a stolen session.
+     * Returns an error response, or null when the password is right.
+     */
+    private function checkCurrentPassword(
+        User $user,
+        string $password,
+        UserPasswordHasherInterface $passwordHasher,
+        RateLimiterFactoryInterface $loginLimiter
+    ): ?JsonResponse {
+        $limiter = $loginLimiter->create('account|' . $user->getId());
+        if ($limiter->consume(0)->getRemainingTokens() === 0) {
+            return self::tooManyAttempts($limiter->consume(1)->getRetryAfter(), 'Too many wrong passwords.');
+        }
+
+        if (!$passwordHasher->isPasswordValid($user, $password)) {
+            $limiter->consume(1);
+
+            return new JsonResponse(['error' => 'The current password you entered is incorrect.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $limiter->reset();
+
+        return null;
     }
 
     /**

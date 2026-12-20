@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\BusinessRepository;
+use App\Util\OpeningHours;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -46,6 +47,19 @@ class Business
 
     #[ORM\OneToOne(mappedBy: 'business', cascade: ['persist', 'remove'])]
     private ?User $user = null;
+
+    /**
+     * Set when an administrator deletes the business: it is really deleted at that moment (the next midnight),
+     * after the day's pickups. Until then it takes no new packages or reservations.
+     */
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $scheduled_deletion_at = null;
+
+    /**
+     * Weekly opening hours, see App\Util\OpeningHours for the format.
+     */
+    #[ORM\Column(type: 'json')]
+    private array $opening_hours = [];
     public function __construct()
     {
         $this->packages = new ArrayCollection();
@@ -207,5 +221,42 @@ class Business
         $this->user = $user;
 
         return $this;
+    }
+
+    public function getScheduledDeletionAt(): ?\DateTimeImmutable
+    {
+        return $this->scheduled_deletion_at;
+    }
+
+    public function setScheduledDeletionAt(?\DateTimeImmutable $scheduledDeletionAt): static
+    {
+        $this->scheduled_deletion_at = $scheduledDeletionAt;
+
+        return $this;
+    }
+
+    public function isScheduledForDeletion(): bool
+    {
+        return $this->scheduled_deletion_at !== null;
+    }
+
+    public function getOpeningHours(): array
+    {
+        return $this->opening_hours;
+    }
+
+    /**
+     * @param array $openingHours already validated with OpeningHours::normalize()
+     */
+    public function setOpeningHours(array $openingHours): static
+    {
+        $this->opening_hours = $openingHours;
+
+        return $this;
+    }
+
+    public function isOpenAt(\DateTimeImmutable $at): bool
+    {
+        return OpeningHours::isOpen($this->opening_hours, $at);
     }
 }

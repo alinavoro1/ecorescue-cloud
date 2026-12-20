@@ -10,13 +10,6 @@ use App\Entity\SaleRecord;
  */
 final class OrderFlowTest extends ApiTestCase
 {
-    private function notificationTitles(string $token): array
-    {
-        [, $data] = $this->api('GET', '/api/notifications', $token);
-
-        return array_column($data['notifications'], 'title');
-    }
-
     public function testReservePickUpAndNotify(): void
     {
         $business = $this->login('business@example.com');
@@ -77,16 +70,18 @@ final class OrderFlowTest extends ApiTestCase
         $this->assertSame(403, $this->api('POST', "/api/orders/{$order['id']}/cancel", $registered['token'])[0]);
     }
 
-    public function testReservationsExpireAfterTwoHours(): void
+    public function testReservationsExpireAfterThePickupDeadline(): void
     {
         $business = $this->login('business@example.com');
         $customer = $this->newCustomer();
         $package = $this->createPackage($business);
         [, $order] = $this->api('POST', '/api/orders', $customer, ['packageId' => $package['id']]);
 
-        // Pretend the reservation was made 3 hours ago
+        // Pretend the reservation was made 3 hours ago (deadline one hour ago)
         $em = $this->entityManager();
-        $em->getRepository(Order::class)->find($order['id'])->setCreatedAt(new \DateTimeImmutable('-3 hours'));
+        $em->getRepository(Order::class)->find($order['id'])
+            ->setCreatedAt(new \DateTimeImmutable('-3 hours'))
+            ->setPickupDeadline(new \DateTimeImmutable('-1 hour'));
         $em->flush();
 
         $this->assertSame(409, $this->api('POST', "/api/orders/{$order['id']}/fulfill", $business)[0], 'Too late to hand over');

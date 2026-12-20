@@ -121,7 +121,7 @@ export default function OrderDetailPage() {
   const business = pkg?.business;
   const isFulfilled = !!order.fulfilledAt;
   const isMyStore = isBusiness && user?.business?.id === business?.id;
-  // After the 2h pickup window an unfulfilled reservation is expired and is cleaned up automatically
+  // After the pickup deadline an unfulfilled reservation is expired and is cleaned up automatically
   const isExpired = !isFulfilled && order.limitTime && new Date(order.limitTime).getTime() < now;
   const canCancel = !isFulfilled && !isExpired && (isConsumer || isMyStore || isAdmin);
   const canFulfill = !isFulfilled && !isExpired && (isMyStore || isAdmin);

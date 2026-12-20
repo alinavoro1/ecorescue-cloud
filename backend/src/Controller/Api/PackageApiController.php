@@ -11,6 +11,7 @@ use App\Repository\PackageRepository;
 use App\Service\ReservationExpiryService;
 use App\Storage\PhotoStorageInterface;
 use App\Util\InputValidator;
+use App\Util\OpeningHours;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -105,9 +106,21 @@ final class PackageApiController extends AbstractController
         }
 
         return new JsonResponse([
-            'packages' => array_map([$this, 'serializePackage'], $packages),
-            'favoritePackages' => $favoritePackages,
+            'packages' => self::openStoresFirst(array_map([$this, 'serializePackage'], $packages)),
+            'favoritePackages' => self::openStoresFirst($favoritePackages),
         ]);
+    }
+
+    /**
+     * Packages of stores that are closed right now cannot be reserved: they go to the end of the list
+     * (the order within each group stays the same).
+     */
+    private static function openStoresFirst(array $packages): array
+    {
+        usort($packages, fn (array $a, array $b) => (int) !($a['business']['openStatus']['isOpenNow'] ?? true)
+            <=> (int) !($b['business']['openStatus']['isOpenNow'] ?? true));
+
+        return $packages;
     }
 
     /**
@@ -155,6 +168,10 @@ final class PackageApiController extends AbstractController
 
         if (!$business) {
             return new JsonResponse(['error' => 'Business profile not found'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if ($business->isScheduledForDeletion()) {
+            return new JsonResponse(['error' => 'This business will be deleted tonight and cannot publish new packages.'], Response::HTTP_CONFLICT);
         }
 
         $package = new Package();
@@ -410,6 +427,8 @@ final class PackageApiController extends AbstractController
                 'houseNumber' => $business->getHouseNumber(),
                 'phoneNumber' => $business->getPhoneNumber(),
                 'type' => $business->getBusinessType()?->getName(),
+                'openingHours' => $business->getOpeningHours(),
+                'openStatus' => OpeningHours::status($business->getOpeningHours(), new \DateTimeImmutable()),
             ] : null,
         ];
     }

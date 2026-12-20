@@ -23,6 +23,8 @@ final class ReservationEventMessage
     public const BY_BUSINESS = 'business';
     public const BY_ADMIN = 'admin';
     public const BY_ACCOUNT_DELETION = 'account_deletion';
+    public const BY_CUSTOMER_ACCOUNT_DELETION = 'customer_account_deletion';
+    public const BY_BUSINESS_DELETION = 'business_deletion';
 
     public function __construct(
         public readonly string $event,
@@ -59,7 +61,7 @@ final class ReservationEventMessage
             packageName: $package?->getName() ?? 'Package',
             packageId: $package?->getId(),
             price: (float) ($package?->getPrice() ?? 0),
-            pickupDeadline: $order->getCreatedAt()?->modify('+2 hours')->format('H:i') ?? '',
+            pickupDeadline: $order->getPickupDeadline()?->format('H:i') ?? '',
             fulfilledAt: $order->getFulfilledAt()?->format('d.m.Y H:i'),
             cancelledBy: $cancelledBy,
         );

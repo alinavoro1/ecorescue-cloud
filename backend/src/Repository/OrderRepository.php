@@ -56,7 +56,7 @@ class OrderRepository extends ServiceEntityRepository
     }
 
     /**
-     * Reservations of this customer that are not picked up yet and still inside the 2-hour pickup window.
+     * Reservations of this customer that are not picked up yet and whose pickup deadline has not passed.
      */
     public function countActiveReservations(Consumer $consumer): int
     {
@@ -64,9 +64,9 @@ class OrderRepository extends ServiceEntityRepository
             ->select('COUNT(o.id)')
             ->where('o.consumer = :consumer')
             ->andWhere('o.fulfilled_at IS NULL')
-            ->andWhere('o.created_at >= :windowStart')
+            ->andWhere('o.pickup_deadline >= :now')
             ->setParameter('consumer', $consumer)
-            ->setParameter('windowStart', new \DateTimeImmutable('-2 hours'))
+            ->setParameter('now', new \DateTimeImmutable())
             ->getQuery()
             ->getSingleScalarResult();
     }

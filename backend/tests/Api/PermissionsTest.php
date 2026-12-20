@@ -88,8 +88,10 @@ final class PermissionsTest extends ApiTestCase
             'name' => 'Test Bakery', 'city' => 'Cluj-Napoca', 'street' => 'Main', 'houseNumber' => '1',
             'phoneNumber' => '0711111111', 'businessTypeId' => $types[0]['id'],
             'email' => 'test.bakery@example.com', 'password' => 'secret12',
+            'openingHours' => self::hoursEveryDay('07:00', '19:00'),
         ]);
         $this->assertSame(201, $status);
+        $this->assertSame(['open' => '07:00', 'close' => '19:00'], $business['openingHours']['mon']);
         $this->assertTrue($business['hasAccount']);
         $this->assertSame('test.bakery@example.com', $business['userEmail']);
 

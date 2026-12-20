@@ -136,6 +136,22 @@ final class EcoMailer
         $this->sendHtml($to, 'EcoRescue — Order completed!', $body);
     }
 
+    public function sendBusinessDeletionScheduledEmail(string $to, string $businessName): void
+    {
+        $body = sprintf(
+            '<p>Hello <strong>%1$s</strong>,</p>'
+            . '<p>An administrator has removed <strong>%1$s</strong> from EcoRescue. The business and this account will be deleted '
+            . '<strong>tonight at 00:00</strong>.</p>'
+            . '<div style="background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;">'
+            . 'Until then customers can still pick up their reservations, but no new packages or reservations are possible. '
+            . 'Reservations that are not picked up by midnight will be cancelled and the customers notified.</div>'
+            . '<p style="font-size:13px;color:#6b7280;">If you think this is a mistake, please contact the EcoRescue team before midnight.</p>',
+            htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8')
+        );
+
+        $this->sendHtml($to, 'EcoRescue — Your business will be removed tonight', $body);
+    }
+
     public function sendPasswordResetEmail(string $to, string $resetLink): void
     {
         $body = sprintf(

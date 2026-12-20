@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import api, { photoUrl as toPhotoUrl } from '../services/api';
+import { describeOpenStatus } from '../services/openingHours';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
 import Pagination from '../components/Pagination';
@@ -347,9 +348,13 @@ export default function PackagesPage() {
   const renderPackageCard = (pkg, isExpired = false) => {
     const photoUrl = toPhotoUrl(pkg.photo);
     const canManage = isAdmin || (isBusiness && user?.business?.id === pkg.business?.id);
+    const openStatus = pkg.business?.openStatus;
+    // Customers and guests cannot reserve from a store that is closed right now
+    const isClosed = (isConsumer || !isAuthenticated) && openStatus && !openStatus.isOpenNow;
 
     return (
-      <div key={pkg.id} className="eco-package-card">
+      <div key={pkg.id} className={`eco-package-card${isClosed ? ' is-closed' : ''}`}>
+        {isClosed && <span className="eco-closed-ribbon">Closed</span>}
         {photoUrl ? (
           <div className="eco-package-image">
             <img src={photoUrl} alt={pkg.name} />
@@ -404,6 +409,12 @@ export default function PackagesPage() {
             from <strong>{pkg.business?.name}</strong>
             {pkg.weightGrams ? ` • ~${pkg.weightGrams >= 1000 ? `${Number((pkg.weightGrams / 1000).toFixed(2))} kg` : `${pkg.weightGrams} g`}` : ''}
           </div>
+          {openStatus && !isExpired && (
+            <div style={{ fontSize: '12px', marginTop: '4px', color: openStatus.isOpenNow ? 'var(--primary-dark)' : 'var(--text-muted)', fontWeight: 600 }}>
+              <i className={`bi ${openStatus.isOpenNow ? 'bi-clock' : 'bi-moon'}`} style={{ marginRight: '4px' }}></i>
+              {describeOpenStatus(openStatus)}
+            </div>
+          )}
 
           <div className="eco-package-actions" style={{ marginTop: '12px' }}>
             <Link to={`/packages/${pkg.id}`} className="eco-btn eco-btn-primary" style={{ flex: 1, textAlign: 'center' }}>
@@ -431,8 +442,10 @@ export default function PackagesPage() {
                 type="button"
                 onClick={() => handleOrder(pkg.id)}
                 className="eco-btn eco-btn-secondary"
+                disabled={isClosed}
+                title={isClosed ? 'The store is closed right now' : undefined}
               >
-                Order
+                {isClosed ? 'Closed' : 'Order'}
               </button>
             )}
           </div>

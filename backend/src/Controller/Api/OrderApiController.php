@@ -11,6 +11,7 @@ use App\Repository\ConsumerRepository;
 use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\UserRepository;
+use App\Util\OpeningHours;
 use App\Message\ReservationEventMessage;
 use App\Service\ReservationExpiryService;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -75,7 +76,7 @@ final class OrderApiController extends AbstractController
         $past = [];
 
         foreach ($orders as $order) {
-            $limitTimestamp = $order->getCreatedAt()?->modify('+2 hours')->getTimestamp() ?? 0;
+            $limitTimestamp = $order->getPickupDeadline()?->getTimestamp() ?? 0;
             $serialized = $this->serializeOrder($order);
 
             if ($order->getFulfilledAt() !== null) {
@@ -147,6 +148,25 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'This package has already been ordered'], Response::HTTP_CONFLICT);
         }
 
+        $business = $package->getBusiness();
+        if ($business?->isScheduledForDeletion()) {
+            return new JsonResponse(['error' => 'This store is leaving EcoRescue and no longer takes reservations.'], Response::HTTP_CONFLICT);
+        }
+
+        // The package must be picked up while the store is open: two hours, or until closing if that is sooner
+        $now = new \DateTimeImmutable();
+        $pickupDeadline = $business ? OpeningHours::pickupDeadline($business->getOpeningHours(), $now) : null;
+        if ($business && $pickupDeadline === null) {
+            $nextOpening = OpeningHours::nextOpening($business->getOpeningHours(), $now);
+            $reason = $business->isOpenAt($now)
+                ? sprintf('"%s" closes in a few minutes, so there is no time left to pick up a package.', $business->getName())
+                : sprintf('"%s" is closed right now.', $business->getName());
+
+            return new JsonResponse([
+                'error' => $reason . ($nextOpening ? ' You can reserve again ' . OpeningHours::describeMoment($nextOpening, $now) . '.' : ''),
+            ], Response::HTTP_CONFLICT);
+        }
+
         // One customer cannot block many packages at once
         if ($orderRepository->countActiveReservations($consumer) >= self::MAX_ACTIVE_RESERVATIONS) {
             return new JsonResponse(['error' => sprintf(
@@ -161,7 +181,10 @@ final class OrderApiController extends AbstractController
         }
 
         $order = new Order();
-        $order->setCreatedAt(new \DateTimeImmutable());
+        $order->setCreatedAt($now);
+        if ($pickupDeadline !== null) {
+            $order->setPickupDeadline($pickupDeadline);
+        }
         $order->setPackage($package);
         $order->setConsumer($consumer);
 
@@ -257,9 +280,8 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'Order is already fulfilled'], Response::HTTP_CONFLICT);
         }
 
-        // Same rule as the order lists and the dashboard: after the 2h pickup window the reservation is expired
-        $pickupDeadline = $order->getCreatedAt()?->modify('+2 hours');
-        if ($pickupDeadline !== null && $pickupDeadline < new \DateTimeImmutable()) {
+        // Same rule as the order lists and the dashboard: after the pickup deadline the reservation is expired
+        if ($order->isPickupOverdue()) {
             return new JsonResponse(['error' => 'The pickup window for this order has expired.'], Response::HTTP_CONFLICT);
         }
 
@@ -281,7 +303,7 @@ final class OrderApiController extends AbstractController
         $consumer = $order->getConsumer();
 
         $createdAt = $order->getCreatedAt();
-        $limitTime = $createdAt ? $createdAt->modify('+2 hours') : null;
+        $limitTime = $order->getPickupDeadline();
 
         return [
             'id' => $order->getId(),

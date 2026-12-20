@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Dto\BusinessSearchFilter;
 use App\Entity\Business;
+use App\Entity\Notification;
 use App\Entity\User;
 use App\Repository\BusinessRepository;
 use App\Repository\BusinessTypeRepository;
@@ -11,7 +12,9 @@ use App\Repository\OrderRepository;
 use App\Repository\PackageRepository;
 use App\Repository\SaleRecordRepository;
 use App\Repository\UserRepository;
+use App\Service\EcoMailer;
 use App\Util\InputValidator;
+use App\Util\OpeningHours;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -65,7 +68,7 @@ final class BusinessApiController extends AbstractController
             $order = $package->getConsumerOrder();
             $threshold = new \DateTimeImmutable('-24 hours');
             $isExpired = ($package->getCreatedAt() !== null && $package->getCreatedAt() < $threshold);
-            if ($order === null && !$isExpired) {
+            if ($order === null && !$isExpired && !$business->isScheduledForDeletion()) {
                 $packages[] = [
                     'id' => $package->getId(),
                     'name' => $package->getName(),
@@ -116,6 +119,11 @@ final class BusinessApiController extends AbstractController
             return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
         }
 
+        [$openingHours, $hoursError] = OpeningHours::normalize($data['openingHours'] ?? null);
+        if ($hoursError) {
+            return new JsonResponse(['error' => $hoursError], Response::HTTP_BAD_REQUEST);
+        }
+
         // The login account is optional, but if one field is given both are needed
         if ($email !== '' || $password !== '') {
             $accountError = InputValidator::first(
@@ -142,6 +150,7 @@ final class BusinessApiController extends AbstractController
         $business->setHouseNumber($houseNumber);
         $business->setPhoneNumber($phoneNumber);
         $business->setBusinessType($businessType);
+        $business->setOpeningHours($openingHours);
         $entityManager->persist($business);
 
         // Optional initial user creation (already validated above)
@@ -247,7 +256,19 @@ final class BusinessApiController extends AbstractController
             return new JsonResponse(['error' => $validationError], Response::HTTP_BAD_REQUEST);
         }
 
+        // Opening hours are optional on update; when sent they must be complete and valid
+        $openingHours = null;
+        if (array_key_exists('openingHours', $data)) {
+            [$openingHours, $hoursError] = OpeningHours::normalize($data['openingHours']);
+            if ($hoursError) {
+                return new JsonResponse(['error' => $hoursError], Response::HTTP_BAD_REQUEST);
+            }
+        }
+
         $business->setName($name);
+        if ($openingHours !== null) {
+            $business->setOpeningHours($openingHours);
+        }
         $business->setCity($city);
         $business->setStreet($street);
         $business->setHouseNumber($houseNumber);
@@ -265,8 +286,56 @@ final class BusinessApiController extends AbstractController
         return new JsonResponse($this->serializeBusiness($business));
     }
 
+    /**
+     * The business is not deleted right away: it is removed at the next midnight, after the day's pickups
+     * (app:businesses:delete-scheduled). Until then it takes no new packages or reservations, its offers
+     * are hidden, and reservations that are not picked up by then are cancelled and the customers notified.
+     */
     #[Route('/{id}', name: 'delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
     public function delete(
+        int $id,
+        BusinessRepository $businessRepository,
+        EntityManagerInterface $entityManager,
+        EcoMailer $ecoMailer
+    ): JsonResponse {
+        $this->denyAccessUnlessGranted('ROLE_ADMIN');
+
+        $business = $businessRepository->find($id);
+        if (!$business) {
+            return new JsonResponse(['error' => 'Business not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$business->isScheduledForDeletion()) {
+            $business->setScheduledDeletionAt(new \DateTimeImmutable('tomorrow'));
+
+            $owner = $business->getUser();
+            if ($owner) {
+                $notification = new Notification();
+                $notification->setUser($owner);
+                $notification->setType('business_deletion_scheduled');
+                $notification->setTitle('Your business will be removed tonight ⚠️');
+                $notification->setMessage(sprintf(
+                    'An administrator has removed "%s" from EcoRescue. It will be deleted at midnight (00:00) together with this account. '
+                    . 'Customers can still pick up their reservations until then; new packages and reservations are no longer possible.',
+                    $business->getName()
+                ));
+                $entityManager->persist($notification);
+            }
+            $entityManager->flush();
+
+            if ($owner) {
+                $ecoMailer->sendBusinessDeletionScheduledEmail($owner->getEmail(), (string) $business->getName());
+            }
+        }
+
+        return new JsonResponse([
+            'message' => 'The business will be deleted tonight at 00:00. Reservations that are not picked up by then will be cancelled and the customers notified.',
+            'business' => $this->serializeBusiness($business),
+        ]);
+    }
+
+    #[Route('/{id}/cancel-deletion', name: 'cancel_deletion', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function cancelDeletion(
         int $id,
         BusinessRepository $businessRepository,
         EntityManagerInterface $entityManager
@@ -278,10 +347,24 @@ final class BusinessApiController extends AbstractController
             return new JsonResponse(['error' => 'Business not found'], Response::HTTP_NOT_FOUND);
         }
 
-        $entityManager->remove($business);
-        $entityManager->flush();
+        if ($business->isScheduledForDeletion()) {
+            $business->setScheduledDeletionAt(null);
 
-        return new JsonResponse(['message' => 'Business deleted successfully']);
+            if ($business->getUser()) {
+                $notification = new Notification();
+                $notification->setUser($business->getUser());
+                $notification->setType('business_deletion_cancelled');
+                $notification->setTitle('Your business stays on EcoRescue ✅');
+                $notification->setMessage(sprintf('The deletion of "%s" has been cancelled. You can publish packages again.', $business->getName()));
+                $entityManager->persist($notification);
+            }
+            $entityManager->flush();
+        }
+
+        return new JsonResponse([
+            'message' => 'The deletion has been cancelled.',
+            'business' => $this->serializeBusiness($business),
+        ]);
     }
 
     #[Route('/{id}/stats', name: 'stats', methods: ['GET'], requirements: ['id' => '\d+'])]
@@ -398,7 +481,7 @@ final class BusinessApiController extends AbstractController
                 if ($order->getFulfilledAt() !== null) {
                     $status = 'fulfilled';
                 } else {
-                    $limitTime = $order->getCreatedAt()?->modify('+2 hours');
+                    $limitTime = $order->getPickupDeadline();
                     if ($limitTime && $limitTime > $now) {
                         $status = 'reserved';
                         $totalReserved++;
@@ -449,7 +532,7 @@ final class BusinessApiController extends AbstractController
 
         foreach ($activeOrders as $o) {
             $pkg = $o->getPackage();
-            $limitTime = $o->getCreatedAt()?->modify('+2 hours');
+            $limitTime = $o->getPickupDeadline();
             $isFulfilled = $o->getFulfilledAt() !== null;
             $isOngoing = !$isFulfilled && ($limitTime && $limitTime > $now);
 
@@ -542,6 +625,10 @@ final class BusinessApiController extends AbstractController
                 'id' => $b->getBusinessType()?->getId(),
                 'name' => $b->getBusinessType()?->getName(),
             ],
+            'openingHours' => $b->getOpeningHours(),
+            'openStatus' => OpeningHours::status($b->getOpeningHours(), new \DateTimeImmutable()),
+            // Set when an administrator deleted the business: it disappears at this moment (midnight)
+            'scheduledDeletionAt' => $b->getScheduledDeletionAt()?->format(\DateTimeInterface::ATOM),
         ];
 
         // Login details are private: only admins and the business owner may see them
