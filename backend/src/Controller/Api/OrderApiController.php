@@ -357,6 +357,12 @@ final class OrderApiController extends AbstractController
             return new JsonResponse(['error' => 'Order is already fulfilled'], Response::HTTP_CONFLICT);
         }
 
+        // Same rule as the order lists and the dashboard: after the 2h pickup window the reservation is expired
+        $pickupDeadline = $order->getCreatedAt()?->modify('+2 hours');
+        if ($pickupDeadline !== null && $pickupDeadline < new \DateTimeImmutable()) {
+            return new JsonResponse(['error' => 'The pickup window for this order has expired.'], Response::HTTP_CONFLICT);
+        }
+
         $package = $order->getPackage();
         $order->setFulfilledAt(new \DateTimeImmutable());
         $entityManager->persist(SaleRecord::fromOrder($order, 'fulfilled'));

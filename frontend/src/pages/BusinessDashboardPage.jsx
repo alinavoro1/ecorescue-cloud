@@ -401,7 +401,7 @@ export default function BusinessDashboardPage() {
                           )}
                           {!isOngoing && !isFulfilled && !isCancelled && (
                             <span className="badge" style={{ background: '#f1f5f9', color: '#64748b' }}>
-                              {r.status}
+                              Expired
                             </span>
                           )}
                         </td>

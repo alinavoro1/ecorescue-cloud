@@ -221,6 +221,7 @@ export default function PackagesPage() {
       } catch {}
     }
     notify('success', 'The category has been removed from your preferences.');
+    fetchPackages();
   };
 
   const clearAllPreferences = async () => {
@@ -232,6 +233,8 @@ export default function PackagesPage() {
       } catch {}
     }
     notify('success', 'All preferences have been reset.');
+    // The server filters packages by the saved preferences, so reload the list without them
+    fetchPackages();
   };
 
   const handleOrder = async (pkgId) => {

@@ -113,8 +113,10 @@ export default function OrderDetailPage() {
   const business = pkg?.business;
   const isFulfilled = !!order.fulfilledAt;
   const isMyStore = isBusiness && user?.business?.id === business?.id;
-  const canCancel = !isFulfilled && (isConsumer || isMyStore || isAdmin);
-  const canFulfill = !isFulfilled && (isMyStore || isAdmin);
+  // After the 2h pickup window an unfulfilled reservation is expired and is cleaned up automatically
+  const isExpired = !isFulfilled && order.limitTime && new Date(order.limitTime) < new Date();
+  const canCancel = !isFulfilled && !isExpired && (isConsumer || isMyStore || isAdmin);
+  const canFulfill = !isFulfilled && !isExpired && (isMyStore || isAdmin);
 
   return (
     <div style={{ maxWidth: '720px', margin: '0 auto', paddingBottom: '40px' }}>
@@ -125,8 +127,8 @@ export default function OrderDetailPage() {
       <div className="eco-detail-card" style={{ maxWidth: 'none' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
           <h1 style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800 }}>Order #{order.id}</h1>
-          <span className={`badge ${isFulfilled ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
-            {isFulfilled ? 'Fulfilled' : 'Ongoing Reservation'}
+          <span className={`badge ${isFulfilled ? 'badge-green' : isExpired ? '' : 'badge-amber'}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
+            {isFulfilled ? 'Fulfilled' : isExpired ? 'Expired' : 'Ongoing Reservation'}
           </span>
         </div>
 

@@ -101,7 +101,10 @@ export default function Navbar() {
                         <Link to="/impact"><i className="bi bi-globe-americas nav-icon"></i> Impact</Link>
                       </li>
                       <li>
-                        <Link to={`/businesses/${user.business.id}`}><i className="bi bi-person-circle nav-icon"></i> Store Profile</Link>
+                        <Link to={`/businesses/${user.business.id}`}><i className="bi bi-shop nav-icon"></i> Store Profile</Link>
+                      </li>
+                      <li>
+                        <Link to="/profile"><i className="bi bi-person-circle nav-icon"></i> My Account</Link>
                       </li>
                     </>
                   )}

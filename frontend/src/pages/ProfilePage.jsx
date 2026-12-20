@@ -128,6 +128,12 @@ export default function ProfilePage() {
         if (authRes.data?.user) {
           updateCurrentUser(authRes.data.user);
         }
+      } else if (isConsumer) {
+        // Keep the cached user (name, favorites) in sync with what was just saved
+        const meRes = await api.get('/api/auth/me');
+        if (meRes.data?.user) {
+          updateCurrentUser(meRes.data.user);
+        }
       }
 
       // Clear password fields on success

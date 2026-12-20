@@ -16,6 +16,9 @@ export default function HomePage() {
     }
   }, [isAdmin, isBusiness, isConsumer, user, navigate]);
 
+  // The home dashboard is admin-only; everyone else is redirected above
+  if (!isAdmin) return null;
+
   return (
     <div style={{ maxWidth: '1060px', margin: '0 auto', padding: '10px 16px' }}>
       <div style={{ textAlign: 'center', marginBottom: '52px', paddingTop: '12px' }}>
