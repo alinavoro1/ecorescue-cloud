@@ -134,6 +134,37 @@ class AppFixtures extends Fixture
         $business8->setOpeningHours(DemoOpeningHours::forBusiness($business8->getName()));
         $manager->persist($business8);
 
+        // Iași and Brașov
+        $business9 = new Business();
+        $business9->setName('Copou Café');
+        $business9->setCity('Iași');
+        $business9->setStreet('Bd. Carol I');
+        $business9->setHouseNumber('22');
+        $business9->setPhoneNumber('0751456789');
+        $business9->setBusinessType($cafeType);
+        $business9->setOpeningHours(DemoOpeningHours::forBusiness($business9->getName()));
+        $manager->persist($business9);
+
+        $business10 = new Business();
+        $business10->setName('Bucovina Bakery');
+        $business10->setCity('Iași');
+        $business10->setStreet('Str. Lăpușneanu');
+        $business10->setHouseNumber('9');
+        $business10->setPhoneNumber('0752567890');
+        $business10->setBusinessType($bakeryType);
+        $business10->setOpeningHours(DemoOpeningHours::forBusiness($business10->getName()));
+        $manager->persist($business10);
+
+        $business11 = new Business();
+        $business11->setName('Tâmpa Grill');
+        $business11->setCity('Brașov');
+        $business11->setStreet('Str. Republicii');
+        $business11->setHouseNumber('41');
+        $business11->setPhoneNumber('0753678901');
+        $business11->setBusinessType($restaurantType);
+        $business11->setOpeningHours(DemoOpeningHours::forBusiness($business11->getName()));
+        $manager->persist($business11);
+
         // --- Consumers ---
         $consumer1 = new Consumer();
         $consumer1->setFirstName('Andrei');
@@ -198,6 +229,9 @@ class AppFixtures extends Fixture
             ['name' => 'Soup & Salad Bag', 'description' => 'Daily soup with a side salad.', 'price' => 14.50, 'category' => $mealsCategory, 'business' => $business7],
             ['name' => 'Fresh Produce Crate', 'description' => 'Fruit and vegetables close to their best-by date.', 'price' => 15.00, 'category' => $groceriesCategory, 'business' => $business8],
             ['name' => 'Dairy & Deli Box', 'description' => 'Cheese, yogurt and cold cuts nearing their date.', 'price' => 18.00, 'category' => $groceriesCategory, 'business' => $business8],
+            ['name' => 'Coffee & Cake Box', 'description' => 'Cake slices and a sandwich from the café counter.', 'price' => 13.00, 'category' => $dessertsCategory, 'business' => $business9],
+            ['name' => 'Bakery Basket', 'description' => 'Bread, rolls and pastries baked this morning.', 'price' => 10.00, 'category' => $bakedGoodsCategory, 'business' => $business10],
+            ['name' => 'Grill Platter for Two', 'description' => 'Grilled meat and sides from today\'s menu.', 'price' => 24.00, 'category' => $mealsCategory, 'business' => $business11],
         ];
 
         $packages = [];

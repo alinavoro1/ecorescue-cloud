@@ -29,8 +29,8 @@ food, CO₂ and money they have saved.
 | 🕘 **Opening hours** | Every business has opening hours for each day; packages of closed stores are shown last, faded, and cannot be reserved |
 | ⏱️ **Pickup window** | A reservation is valid for 2 hours — or until the store closes, if that is sooner — then the package becomes available again |
 | 📦 **Package lifetime** | A package can be reserved for 24 hours after it is published |
-| 🌙 **Happy Hour** | Every day at 20:00 unreserved packages get 25% off; prices are restored at 22:00 |
-| 📍 **City first** | Customers and visitors first choose their city, then see only the packages available there |
+| 🌙 **Happy Hour** | Every day at 20:00 unreserved packages of stores that are open get 25% off; prices are restored at 22:00 |
+| 📍 **City first** | Customers and visitors first choose their city (with how many packages are at stores open right now), then see only the packages available there |
 | 🔔 **Notifications** | In-app notifications and emails for reservations, cancellations and pickups, sent by a background worker |
 | 🌍 **Impact stats** | Packages rescued, kg of food saved, CO₂ prevented, money saved — all from real pickups |
 

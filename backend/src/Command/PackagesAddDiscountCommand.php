@@ -38,7 +38,14 @@ class PackagesAddDiscountCommand extends Command
             ->getQuery()
             ->getResult();
 
+        $now = new \DateTimeImmutable();
+        $discounted = 0;
         foreach ($packages as $package) {
+            // A price cut only makes sense where the package can be reserved now
+            if (!$package->getBusiness()?->isOpenAt($now) || $package->getBusiness()->isScheduledForDeletion()) {
+                continue;
+            }
+            $discounted++;
             $price = $package->getPrice();
             $package->setOriginalPrice($price);
             $package->setPrice(round($price * 0.75, 2));
@@ -48,7 +55,7 @@ class PackagesAddDiscountCommand extends Command
 
         $this->entityManager->flush();
 
-        $io->success('Applied 25% discount to active packages.');
+        $io->success(sprintf('Applied 25%% discount to %d active package(s) of open stores.', $discounted));
 
         return Command::SUCCESS;
     }

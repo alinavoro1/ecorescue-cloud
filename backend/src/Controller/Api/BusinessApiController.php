@@ -627,14 +627,14 @@ final class BusinessApiController extends AbstractController
             ],
             'openingHours' => $b->getOpeningHours(),
             'openStatus' => OpeningHours::status($b->getOpeningHours(), new \DateTimeImmutable()),
-            // Set when an administrator deleted the business: it disappears at this moment (midnight)
-            'scheduledDeletionAt' => $b->getScheduledDeletionAt()?->format(\DateTimeInterface::ATOM),
         ];
 
         // Login details are private: only admins and the business owner may see them
         if ($this->canSeePrivateDetails($b)) {
             $data['hasAccount'] = $b->getUser() !== null;
             $data['userEmail'] = $b->getUser()?->getEmail();
+            // Set when an administrator deleted the business: it disappears at this moment (midnight)
+            $data['scheduledDeletionAt'] = $b->getScheduledDeletionAt()?->format(\DateTimeInterface::ATOM);
         }
 
         return $data;

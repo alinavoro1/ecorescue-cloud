@@ -20,6 +20,9 @@ final class DemoOpeningHours
         'Napoca Bakehouse' => ['mon-sat' => '06:30-18:00', 'sun' => '08:00-13:00'],
         'Someș Bistro' => ['mon-sun' => '11:00-23:00'],
         'Bega Market' => ['mon-sat' => '07:00-22:00', 'sun' => '08:00-20:00'],
+        'Copou Café' => ['mon-fri' => '08:00-21:00', 'sat-sun' => '09:00-21:00'],
+        'Bucovina Bakery' => ['mon-sat' => '06:00-19:00', 'sun' => null],
+        'Tâmpa Grill' => ['mon' => null, 'tue-sun' => '12:00-23:30'],
     ];
 
     /** Used for any other business */

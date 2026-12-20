@@ -118,9 +118,8 @@ export default function OrdersPage() {
 
   const formatPickupDeadline = (isoString) => {
     if (!isoString) return '';
-    const date = new Date(isoString);
-    date.setHours(date.getHours() + 2);
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    // The deadline comes from the server: 2 hours after the reservation, or the closing time if sooner
+    return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   const getPageTitle = () => {
@@ -334,7 +333,7 @@ export default function OrdersPage() {
                         }}
                       >
                         <i className="bi bi-clock-history" style={{ fontSize: '18px' }}></i>
-                        You have until {formatPickupDeadline(order.createdAt)} to pick up your package!
+                        You have until {formatPickupDeadline(order.limitTime)} to pick up your package!
                       </div>
                     )}
 
@@ -354,7 +353,7 @@ export default function OrdersPage() {
                         }}
                       >
                         <i className="bi bi-clock-history" style={{ fontSize: '18px' }}></i>
-                        Pickup limit: {formatPickupDeadline(order.createdAt)}
+                        Pickup limit: {formatPickupDeadline(order.limitTime)}
                       </div>
                     )}
 

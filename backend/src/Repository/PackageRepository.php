@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Util\OpeningHours;
 use App\Dto\PackageSearchFilter;
 use App\Entity\Package;
 use App\Entity\Business;
@@ -24,23 +25,32 @@ class PackageRepository extends ServiceEntityRepository
      *
      * @return array<string, int>
      */
+    /**
+     * Packages that can be reserved, per city: ['Cluj-Napoca' => ['total' => 5, 'openNow' => 3]].
+     * 'openNow' counts only the packages of stores that are open at this moment.
+     */
     public function countAvailableByCity(): array
     {
         $rows = $this->createQueryBuilder('p')
-            ->select('b.city AS city, COUNT(p.id) AS total')
+            ->select('b.city AS city, b.opening_hours AS hours, COUNT(p.id) AS total')
             ->join('p.business', 'b')
             ->leftJoin('p.consumer_order', 'co')
             ->where('co.id IS NULL')
             ->andWhere('p.created_at >= :expiresAt')
             ->andWhere('b.scheduled_deletion_at IS NULL')
             ->setParameter('expiresAt', new \DateTimeImmutable('-24 hours'))
-            ->groupBy('b.city')
+            ->groupBy('b.id')
             ->getQuery()
             ->getArrayResult();
 
+        $now = new \DateTimeImmutable();
         $counts = [];
         foreach ($rows as $row) {
-            $counts[$row['city']] = (int) $row['total'];
+            $counts[$row['city']] ??= ['total' => 0, 'openNow' => 0];
+            $counts[$row['city']]['total'] += (int) $row['total'];
+            if (OpeningHours::isOpen($row['hours'] ?? [], $now)) {
+                $counts[$row['city']]['openNow'] += (int) $row['total'];
+            }
         }
 
         return $counts;

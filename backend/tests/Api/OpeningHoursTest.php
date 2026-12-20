@@ -55,6 +55,11 @@ final class OpeningHoursTest extends ApiTestCase
         $this->assertStringContainsString('is closed right now', $data['error']);
         $this->assertStringContainsString('You can reserve again', $data['error']);
 
+        // The city picker tells how many packages are at stores that are open right now
+        [, $cities] = $this->api('GET', '/api/packages/cities');
+        $city = array_values(array_filter($cities, fn ($c) => $c['city'] === $saved['city']))[0];
+        $this->assertLessThan($city['availablePackages'], $city['openNowPackages']);
+
         // Still listed, after the packages of open stores
         [, $list] = $this->api('GET', '/api/packages');
         $ids = array_column($list['packages'], 'id');
@@ -84,6 +89,24 @@ final class OpeningHoursTest extends ApiTestCase
             (new \DateTimeImmutable($order['limitTime']))->format('Y-m-d H:i'),
             'Picked up by closing time, not two hours later'
         );
+
+        $this->setHours($business, self::nonStopHours());
+    }
+
+    public function testHappyHourSkipsClosedStores(): void
+    {
+        $business = $this->login('business@example.com');
+        $package = $this->createPackage($business, ['originalPrice' => '', 'price' => 20]);
+        $this->setHours($business, self::closedTodayAndTomorrow());
+
+        $tester = new \Symfony\Component\Console\Tester\CommandTester(
+            (new \Symfony\Bundle\FrameworkBundle\Console\Application(static::$kernel))->find('app:packages:add-discount')
+        );
+        $tester->execute([]);
+
+        [, $after] = $this->api('GET', "/api/packages/{$package['id']}");
+        $this->assertEquals(20, $after['price'], 'No price cut while the store is closed');
+        $this->assertFalse($after['isHappyHour']);
 
         $this->setHours($business, self::nonStopHours());
     }

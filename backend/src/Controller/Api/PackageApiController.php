@@ -124,7 +124,8 @@ final class PackageApiController extends AbstractController
     }
 
     /**
-     * Cities that have partner businesses, with how many packages can be reserved there right now.
+     * Cities that have partner businesses, with how many packages are available there and how many
+     * of them come from stores that are open right now.
      */
     #[Route('/cities', name: 'cities', methods: ['GET'])]
     public function cities(PackageRepository $packageRepository, BusinessRepository $businessRepository): JsonResponse
@@ -132,7 +133,12 @@ final class PackageApiController extends AbstractController
         $counts = $packageRepository->countAvailableByCity();
 
         return new JsonResponse(array_map(
-            fn (string $city) => ['city' => $city, 'availablePackages' => $counts[$city] ?? 0],
+            fn (string $city) => [
+                'city' => $city,
+                'availablePackages' => $counts[$city]['total'] ?? 0,
+                // Of those, the ones from stores that are open right now (the others can be reserved when they open)
+                'openNowPackages' => $counts[$city]['openNow'] ?? 0,
+            ],
             $businessRepository->findUniqueCities()
         ));
     }

@@ -15,7 +15,7 @@ export default function PackagesPage() {
   const [data, setData] = useState({ packages: [], favoritePackages: [], available: [], ongoing: [], expired: [] });
   const [categories, setCategories] = useState([]);
   const [cities, setCities] = useState([]);
-  // [{ city, availablePackages }] for the city picker
+  // [{ city, availablePackages, openNowPackages }] for the city picker
   const [cityStats, setCityStats] = useState([]);
   const [citiesLoaded, setCitiesLoaded] = useState(false);
 
@@ -520,6 +520,15 @@ export default function PackagesPage() {
                       ? 'No packages right now'
                       : `${c.availablePackages} package${c.availablePackages === 1 ? '' : 's'} available`}
                   </span>
+                  {c.availablePackages > 0 && (
+                    <span className="eco-city-open-count">
+                      {c.openNowPackages === c.availablePackages
+                        ? 'all at open stores'
+                        : c.openNowPackages === 0
+                          ? 'stores closed right now'
+                          : `${c.openNowPackages} at stores open now`}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>

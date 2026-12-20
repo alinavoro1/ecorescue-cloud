@@ -399,6 +399,11 @@ export default function BusinessDashboardPage() {
                         </td>
                         <td style={{ fontSize: '13px' }}>
                           {r.createdAt ? new Date(r.createdAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '–'}
+                          {isOngoing && r.limitTime && (
+                            <div style={{ color: '#b45309', fontWeight: 600, fontSize: '12px' }}>
+                              Pick up by {new Date(r.limitTime).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          )}
                         </td>
                         <td>
                           {isOngoing && (

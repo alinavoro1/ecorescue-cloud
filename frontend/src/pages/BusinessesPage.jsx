@@ -511,7 +511,7 @@ export default function BusinessesPage() {
                       <Link to={`/businesses/${b.id}`} className="table-link" style={{ fontWeight: 600 }}>
                         {b.name}
                       </Link>
-                      {b.scheduledDeletionAt && (
+                      {isAdmin && b.scheduledDeletionAt && (
                         <span className="badge" style={{ marginLeft: '6px', background: '#fef2f2', color: '#dc2626' }}>
                           Deleted at 00:00
                         </span>
