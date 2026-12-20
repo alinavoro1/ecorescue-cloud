@@ -4,6 +4,7 @@ import api from '../services/api';
 import Pagination from '../components/Pagination';
 import usePagination from '../hooks/usePagination';
 import { useAuth } from '../context/useAuth';
+import CityInput from '../components/CityInput';
 
 export default function BusinessesPage() {
   const { isAdmin } = useAuth();
@@ -358,8 +359,7 @@ export default function BusinessesPage() {
               <div style={{ display: 'flex', gap: '12px', marginBottom: '14px' }}>
                 <div style={{ flex: 1 }}>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>City</label>
-                  <input
-                    type="text"
+                  <CityInput
                     required
                     value={newBiz.city}
                     onChange={(e) => setNewBiz({ ...newBiz, city: e.target.value })}

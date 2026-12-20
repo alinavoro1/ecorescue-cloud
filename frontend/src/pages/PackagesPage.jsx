@@ -17,6 +17,10 @@ export default function PackagesPage() {
   // [{ city, availablePackages }] for the city picker
   const [cityStats, setCityStats] = useState([]);
   const [citiesLoaded, setCitiesLoaded] = useState(false);
+
+  // Bumped after an order, a deletion or a preference change to load the packages again
+  const [reloadKey, setReloadKey] = useState(0);
+  const fetchPackages = () => setReloadKey((k) => k + 1);
   const [loading, setLoading] = useState(true);
 
   // Modals state
@@ -62,6 +66,8 @@ export default function PackagesPage() {
   const changeCity = () => {
     setFilters((prev) => ({ ...prev, city: '' }));
     rememberCity('');
+    // Fresh package counts for the city picker
+    fetchPackages();
   };
 
   // For customers the city is always set, so it does not count as an extra filter
@@ -135,11 +141,8 @@ export default function PackagesPage() {
     }
   };
 
-  // Bumped after an order, a deletion or a preference change to load the packages again
-  const [reloadKey, setReloadKey] = useState(0);
-  const fetchPackages = () => setReloadKey((k) => k + 1);
 
-  // Categories and cities for the filter form
+  // Categories, and the cities with their package counts (reloaded with the packages so the counts stay current)
   useEffect(() => {
     let ignore = false;
     Promise.all([api.get('/api/categories'), api.get('/api/packages/cities')])
@@ -156,7 +159,7 @@ export default function PackagesPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const userId = user?.id;
 
@@ -389,7 +392,7 @@ export default function PackagesPage() {
                     padding: '2px 6px',
                   }}
                 >
-                  -{pkg.discountPercentage}% Happy Hour
+                  -{pkg.discountPercentage}%{pkg.isHappyHour && ' Happy Hour'}
                 </span>
               </>
             ) : (

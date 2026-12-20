@@ -75,9 +75,26 @@ class Business
 
     public function setCity(string $city): static
     {
-        $this->city = $city;
+        $this->city = self::normalizeCity($city);
 
         return $this;
+    }
+
+    /**
+     * One spelling per city, so customers do not see "cluj-napoca" and "Cluj-Napoca" as two cities:
+     * trims, collapses spaces, capitalizes each word (Romanian connector words stay lowercase).
+     */
+    public static function normalizeCity(string $city): string
+    {
+        $city = preg_replace('/\s+/u', ' ', trim($city));
+        $city = preg_replace('/\s*-\s*/u', '-', $city);
+        $city = mb_convert_case(mb_strtolower($city, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+
+        return preg_replace_callback(
+            '/(?<=\s)(De|Din|La|Pe|Sub)(?=\s)/u',
+            fn (array $m) => mb_strtolower($m[1], 'UTF-8'),
+            $city
+        );
     }
 
     public function getStreet(): ?string

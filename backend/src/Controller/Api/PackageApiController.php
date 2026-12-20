@@ -391,6 +391,8 @@ final class PackageApiController extends AbstractController
             'price' => $pkg->getPrice(),
             'originalPrice' => $pkg->getOriginalPrice(),
             'discountPercentage' => $pkg->getDiscountPercentage(),
+            // True only for the evening Happy Hour price cut (not for a regular discount set by the business)
+            'isHappyHour' => $pkg->isHappyHourDiscount(),
             'weightGrams' => $pkg->getWeightGrams(),
             'photo' => $pkg->getPhoto(),
             'createdAt' => $pkg->getCreatedAt()?->format(\DateTimeInterface::ATOM),

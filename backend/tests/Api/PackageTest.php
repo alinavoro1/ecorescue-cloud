@@ -75,4 +75,29 @@ final class PackageTest extends ApiTestCase
         $this->assertSame(400, $this->api('PUT', "/api/packages/{$package['id']}", $business, ['name' => 'Changed'])[0]);
         $this->assertSame(400, $this->api('DELETE', "/api/packages/{$package['id']}", $business)[0]);
     }
+
+    public function testOnlyTheEveningPriceCutIsLabelledHappyHour(): void
+    {
+        $business = $this->login('business@example.com');
+        $regular = $this->createPackage($business, ['price' => 12, 'originalPrice' => 30]);
+        $plain = $this->createPackage($business, ['price' => 20, 'originalPrice' => null]);
+        $this->assertFalse($regular['isHappyHour'], 'A discount set by the business is not Happy Hour');
+
+        $application = new \Symfony\Bundle\FrameworkBundle\Console\Application(static::$kernel);
+        (new \Symfony\Component\Console\Tester\CommandTester($application->find('app:packages:add-discount')))->execute([]);
+
+        [, $happy] = $this->api('GET', "/api/packages/{$plain['id']}");
+        $this->assertTrue($happy['isHappyHour']);
+        $this->assertSame(25, (int) $happy['discountPercentage']);
+        $this->assertSame(15.0, (float) $happy['price']);
+
+        [, $stillRegular] = $this->api('GET', "/api/packages/{$regular['id']}");
+        $this->assertFalse($stillRegular['isHappyHour']);
+        $this->assertSame(12.0, (float) $stillRegular['price'], 'Already discounted packages are not cut again');
+
+        (new \Symfony\Component\Console\Tester\CommandTester($application->find('app:packages:remove-discount')))->execute([]);
+        [, $restored] = $this->api('GET', "/api/packages/{$plain['id']}");
+        $this->assertFalse($restored['isHappyHour']);
+        $this->assertSame(20.0, (float) $restored['price']);
+    }
 }

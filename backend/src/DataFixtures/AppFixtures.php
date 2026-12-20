@@ -97,6 +97,34 @@ class AppFixtures extends Fixture
         $business5->setBusinessType($restaurantType);
         $manager->persist($business5);
 
+        // Businesses in other cities, so the city picker has more than one choice
+        $business6 = new Business();
+        $business6->setName('Napoca Bakehouse');
+        $business6->setCity('Cluj-Napoca');
+        $business6->setStreet('Str. Memorandumului');
+        $business6->setHouseNumber('14');
+        $business6->setPhoneNumber('0748123456');
+        $business6->setBusinessType($bakeryType);
+        $manager->persist($business6);
+
+        $business7 = new Business();
+        $business7->setName('Someș Bistro');
+        $business7->setCity('Cluj-Napoca');
+        $business7->setStreet('Str. Horea');
+        $business7->setHouseNumber('3');
+        $business7->setPhoneNumber('0749234567');
+        $business7->setBusinessType($restaurantType);
+        $manager->persist($business7);
+
+        $business8 = new Business();
+        $business8->setName('Bega Market');
+        $business8->setCity('Timișoara');
+        $business8->setStreet('Bd. Revoluției');
+        $business8->setHouseNumber('27');
+        $business8->setPhoneNumber('0750345678');
+        $business8->setBusinessType($groceryType);
+        $manager->persist($business8);
+
         // --- Consumers ---
         $consumer1 = new Consumer();
         $consumer1->setFirstName('Andrei');
@@ -154,6 +182,13 @@ class AppFixtures extends Fixture
             ['name' => 'Trattoria Family Box', 'description' => 'Family-size portions from dinner service.', 'price' => 29.99, 'category' => $mealsCategory, 'business' => $business5],
             ['name' => 'Antipasto Leftover Box', 'description' => 'Assorted antipasti from today.', 'price' => 17.50, 'category' => $mealsCategory, 'business' => $business5],
             ['name' => 'Pizza Rescue Box', 'description' => 'Unsold pizza slices, mixed toppings.', 'price' => 16.50, 'category' => $mealsCategory, 'business' => $business5],
+            // Not reserved (only the first 16 packages get orders below)
+            ['name' => 'Morning Bread Bag', 'description' => 'Bread and rolls baked this morning.', 'price' => 9.00, 'category' => $bakedGoodsCategory, 'business' => $business6],
+            ['name' => 'Croissant Rescue Box', 'description' => 'Butter and chocolate croissants from today.', 'price' => 11.50, 'category' => $bakedGoodsCategory, 'business' => $business6],
+            ['name' => 'Bistro Dinner Box', 'description' => 'Two dinner portions from the evening menu.', 'price' => 21.00, 'category' => $mealsCategory, 'business' => $business7],
+            ['name' => 'Soup & Salad Bag', 'description' => 'Daily soup with a side salad.', 'price' => 14.50, 'category' => $mealsCategory, 'business' => $business7],
+            ['name' => 'Fresh Produce Crate', 'description' => 'Fruit and vegetables close to their best-by date.', 'price' => 15.00, 'category' => $groceriesCategory, 'business' => $business8],
+            ['name' => 'Dairy & Deli Box', 'description' => 'Cheese, yogurt and cold cuts nearing their date.', 'price' => 18.00, 'category' => $groceriesCategory, 'business' => $business8],
         ];
 
         $packages = [];

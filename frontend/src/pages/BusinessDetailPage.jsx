@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import api, { photoUrl } from '../services/api';
 import { useAuth } from '../context/useAuth';
 import { useDialog } from '../context/useDialog';
+import CityInput from '../components/CityInput';
 
 export default function BusinessDetailPage() {
   const { id } = useParams();
@@ -134,8 +135,7 @@ export default function BusinessDetailPage() {
             <div style={{ display: 'flex', gap: '12px', marginBottom: '14px' }}>
               <div style={{ flex: 1 }}>
                 <label>City</label>
-                <input
-                  type="text"
+                <CityInput
                   value={editData.city}
                   onChange={(e) => setEditData({ ...editData, city: e.target.value })}
                   className="eco-form-control"

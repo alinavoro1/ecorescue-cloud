@@ -86,7 +86,8 @@ eco_meal/
 ```
 
 - **Authentication:** stateless Bearer tokens (`Authorization: Bearer <token>`), one per device, valid for 30 days; roles `ROLE_CONSUMER`, `ROLE_BUSINESS`, `ROLE_ADMIN`
-- **Database:** MariaDB / MySQL with Doctrine migrations
+- **Database:** MySQL 8 or MariaDB with Doctrine migrations (the tests pass on both)
+- **Tests and CI:** PHPUnit API tests; GitHub Actions runs them on MySQL 8 plus the frontend lint and build on every push
 - **Background jobs:** Symfony Messenger queue (notifications, emails) and Symfony Scheduler (reservation expiry, Happy Hour, nightly cleanup)
 - **Emails:** Symfony Mailer (any SMTP server, e.g. Gmail with an app password)
 
@@ -98,7 +99,7 @@ eco_meal/
 
 - PHP 8.2+ and [Composer](https://getcomposer.org/)
 - Node.js 20+ and npm
-- MariaDB 10.4+ or MySQL 8 (XAMPP works fine)
+- MySQL 8 (recommended, same as Azure) or MariaDB 10.4+
 
 ### 1. Backend
 
@@ -110,11 +111,13 @@ composer install
 Create `backend/.env.local` (it is git-ignored) and set at least the database:
 
 ```dotenv
-DATABASE_URL="mysql://root:@127.0.0.1:3306/eco_meal?serverVersion=mariadb-10.4.28&charset=utf8mb4"
+DATABASE_URL="mysql://USER:PASSWORD@127.0.0.1:3306/eco_meal?serverVersion=8.0.46&charset=utf8mb4"
 
 # Optional: send real emails (by default they are discarded)
 # MAILER_DSN="smtp://YOUR_ADDRESS:YOUR_APP_PASSWORD@smtp.gmail.com:587"
 ```
+
+Put the same `DATABASE_URL` in `backend/.env.test.local` for the automated tests (they use the `eco_meal_test` database).
 
 Create the database, run the migrations and load the demo data:
 
@@ -249,13 +252,22 @@ The code is prepared for the Azure architecture in the project one-pager:
 |---|---|---|
 | React app | **Static Web Apps** | `frontend/public/staticwebapp.config.json` (SPA routing); set `VITE_API_URL` to the API URL at build time |
 | Symfony API | **App Service** (Linux, PHP) | `GET /api/health` for the health check; `TRUSTED_PROXIES=PRIVATE_SUBNETS` for the load balancer; logs go to stderr as JSON (collected by Azure Monitor) |
-| Database | **Azure Database for MySQL Flexible Server** | Doctrine migrations; encrypted connection in prod through `MYSQL_SSL_CA`; set `serverVersion=8.0` in `DATABASE_URL` |
+| Database | **Azure Database for MySQL Flexible Server** | Tested on MySQL 8 (locally and in CI); encrypted connection in prod through `MYSQL_SSL_CA`; set `serverVersion=8.0` in `DATABASE_URL` |
 | Notifications | **Service Bus** + worker | Notifications/emails already go through a Messenger queue processed by a separate worker; switching to Service Bus means changing `MESSENGER_TRANSPORT_DSN` and adding a Service Bus transport package |
 | Secrets | **Key Vault** + Managed Identity | All secrets are environment variables (`DATABASE_URL`, `MAILER_DSN`, `APP_SECRET`), so App Service can read them as Key Vault references |
 | Photos | **Blob Storage** | Photos go through `PhotoStorageInterface`; add a Blob implementation and switch the alias in `config/services.yaml`. The frontend already accepts absolute photo URLs |
 | Monitoring | **Azure Monitor / Application Insights** | Health endpoint and structured logs |
 
 Also set `CORS_ALLOW_ORIGIN` to the Static Web App address.
+
+**Moving data from MariaDB to MySQL 8** (local MySQL or Azure): import a `mysqldump` of the MariaDB database, then
+convert the JSON column that MariaDB stores as text:
+
+```bash
+php bin/console doctrine:migrations:version "DoctrineMigrations\Version20261220150000" --delete -n
+php bin/console doctrine:migrations:migrate -n
+php bin/console doctrine:schema:validate   # should say "in sync"
+```
 
 <div align="center">
 

@@ -202,7 +202,7 @@ export default function PackageDetailPage() {
                       padding: '2px 6px',
                     }}
                   >
-                    -{pkg.discountPercentage}% Happy Hour
+                    -{pkg.discountPercentage}%{pkg.isHappyHour && ' Happy Hour'}
                   </span>
                 </>
               ) : (

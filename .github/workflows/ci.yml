@@ -1,0 +1,76 @@
+# Runs on every push and pull request: backend tests on MySQL 8 (the version used by
+# Azure Database for MySQL Flexible Server), then the frontend lint and production build.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend tests (PHP 8.3, MySQL 8)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      APP_ENV: test
+      # The tests add the "_test" suffix: they use the database eco_meal_test
+      DATABASE_URL: mysql://root:root@127.0.0.1:3306/eco_meal?serverVersion=8.0.40&charset=utf8mb4
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: ctype, iconv, intl, pdo_mysql, mbstring
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Check the container and the YAML config
+        run: |
+          php bin/console lint:container
+          php bin/console lint:yaml config
+
+      - name: Run the tests
+        run: php vendor/bin/phpunit
+
+      - name: Check the schema against the entities
+        run: php bin/console doctrine:schema:validate --env=test
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
