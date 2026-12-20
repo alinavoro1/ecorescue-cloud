@@ -82,4 +82,31 @@ final class AuthTest extends ApiTestCase
         $this->assertSame(401, $this->api('GET', '/api/auth/me', 'not-a-real-token')[0]);
         $this->assertSame(401, $this->api('GET', '/api/orders')[0], 'Orders need a login');
     }
+
+    public function testRepeatedWrongPasswordsBlockTheLoginForAWhile(): void
+    {
+        $email = 'throttle.' . bin2hex(random_bytes(4)) . '@example.com';
+        $this->api('POST', '/api/auth/register', null, [
+            'email' => $email, 'password' => 'secret12', 'firstName' => 'Ana', 'lastName' => 'Test', 'phoneNumber' => '0712345678',
+        ]);
+
+        // A successful login clears earlier mistakes
+        for ($i = 0; $i < 4; $i++) {
+            $this->api('POST', '/api/auth/login', null, ['email' => $email, 'password' => 'wrong']);
+        }
+        $this->assertSame(200, $this->api('POST', '/api/auth/login', null, ['email' => $email, 'password' => 'secret12'])[0]);
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertSame(401, $this->api('POST', '/api/auth/login', null, ['email' => $email, 'password' => 'wrong'])[0]);
+        }
+
+        // Blocked now, even with the right password
+        [$status, $data] = $this->api('POST', '/api/auth/login', null, ['email' => $email, 'password' => 'secret12']);
+        $this->assertSame(429, $status);
+        $this->assertStringContainsString('Too many failed login attempts', $data['error']);
+        $this->assertNotNull($this->client->getResponse()->headers->get('Retry-After'));
+
+        // Other accounts are not affected
+        $this->assertNotEmpty($this->login('business@example.com'));
+    }
 }

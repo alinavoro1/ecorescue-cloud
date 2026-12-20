@@ -4,13 +4,16 @@ namespace App\Controller\Api;
 
 use App\Entity\ApiToken;
 use App\Entity\Consumer;
+use App\Entity\PasswordResetToken;
 use App\Entity\User;
 use App\Repository\ApiTokenRepository;
+use App\Repository\PasswordResetTokenRepository;
 use App\Repository\UserRepository;
 use App\Service\EcoMailer;
 use App\Util\InputValidator;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -250,6 +253,86 @@ final class AuthController extends AbstractController
         }
 
         return new JsonResponse(['message' => 'Logged out successfully']);
+    }
+
+    #[Route('/forgot-password', name: 'forgot_password', methods: ['POST'])]
+    public function forgotPassword(
+        Request $request,
+        UserRepository $userRepository,
+        PasswordResetTokenRepository $resetTokenRepository,
+        EntityManagerInterface $entityManager,
+        EcoMailer $ecoMailer,
+        RateLimiterFactoryInterface $passwordResetLimiter,
+        #[Autowire('%env(FRONTEND_URL)%')] string $frontendUrl
+    ): JsonResponse {
+        $data = json_decode($request->getContent(), true) ?? [];
+        $email = trim((string) ($data['email'] ?? ''));
+
+        if ($error = InputValidator::email($email)) {
+            return new JsonResponse(['error' => $error], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Stops anyone from flooding a mailbox with reset emails
+        $limit = $passwordResetLimiter->create(mb_strtolower($email) . '|' . $request->getClientIp())->consume(1);
+        if (!$limit->isAccepted()) {
+            return self::tooManyAttempts($limit->getRetryAfter(), 'Too many password reset requests.');
+        }
+
+        $user = $userRepository->findOneBy(['email' => $email]);
+        if ($user) {
+            // Only the newest link works
+            $resetTokenRepository->removeForUser($user);
+            $plainToken = bin2hex(random_bytes(32));
+            $entityManager->persist(new PasswordResetToken($user, $plainToken));
+            $entityManager->flush();
+
+            $ecoMailer->sendPasswordResetEmail(
+                $user->getEmail(),
+                rtrim($frontendUrl, '/') . '/reset-password?token=' . $plainToken
+            );
+        }
+
+        // Same answer whether or not the account exists, so emails cannot be probed
+        return new JsonResponse([
+            'message' => 'If an account exists for this email, we have sent a link to reset the password. Check your inbox.',
+        ]);
+    }
+
+    #[Route('/reset-password', name: 'reset_password', methods: ['POST'])]
+    public function resetPassword(
+        Request $request,
+        PasswordResetTokenRepository $resetTokenRepository,
+        ApiTokenRepository $apiTokenRepository,
+        UserPasswordHasherInterface $passwordHasher,
+        EntityManagerInterface $entityManager,
+        RateLimiterFactoryInterface $loginLimiter
+    ): JsonResponse {
+        $data = json_decode($request->getContent(), true) ?? [];
+        $plainToken = trim((string) ($data['token'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
+
+        $resetToken = $plainToken !== '' ? $resetTokenRepository->findValid($plainToken) : null;
+        if (!$resetToken) {
+            return new JsonResponse(
+                ['error' => 'This reset link is invalid or has expired. Please ask for a new one.'],
+                Response::HTTP_BAD_REQUEST
+            );
+        }
+
+        if ($error = InputValidator::password($password)) {
+            return new JsonResponse(['error' => $error], Response::HTTP_BAD_REQUEST);
+        }
+
+        $user = $resetToken->getUser();
+        $user->setPassword($passwordHasher->hashPassword($user, $password));
+        $entityManager->flush();
+
+        // The link works once, and every device logged in with the old password is logged out
+        $resetTokenRepository->removeForUser($user);
+        $apiTokenRepository->removeUserTokens($user, false);
+        $loginLimiter->create(mb_strtolower($user->getEmail()) . '|' . $request->getClientIp())->reset();
+
+        return new JsonResponse(['message' => 'Your password has been changed. You can now log in with the new password.']);
     }
 
     /**

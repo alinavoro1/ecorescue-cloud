@@ -128,4 +128,26 @@ final class OrderFlowTest extends ApiTestCase
         $this->assertNull($kept['consumer']);
         $this->assertSame(404, $this->api('GET', "/api/orders/{$activeOrder['id']}", $business)[0]);
     }
+
+    public function testACustomerCanHoldAtMostThreeReservations(): void
+    {
+        $business = $this->login('business@example.com');
+        $customer = $this->newCustomer();
+
+        $orders = [];
+        for ($i = 0; $i < 3; $i++) {
+            [$status, $orders[]] = $this->api('POST', '/api/orders', $customer, ['packageId' => $this->createPackage($business)['id']]);
+            $this->assertSame(201, $status);
+        }
+
+        $fourth = $this->createPackage($business);
+        [$status, $error] = $this->api('POST', '/api/orders', $customer, ['packageId' => $fourth['id']]);
+        $this->assertSame(409, $status);
+        $this->assertStringContainsString('at most 3 active reservations', $error['error']);
+
+        // A picked-up order no longer counts
+        $this->api('POST', "/api/orders/{$orders[0]['id']}/fulfill", $business);
+        [$status] = $this->api('POST', '/api/orders', $customer, ['packageId' => $fourth['id']]);
+        $this->assertSame(201, $status);
+    }
 }

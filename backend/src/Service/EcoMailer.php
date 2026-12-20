@@ -136,6 +136,21 @@ final class EcoMailer
         $this->sendHtml($to, 'EcoRescue — Order completed!', $body);
     }
 
+    public function sendPasswordResetEmail(string $to, string $resetLink): void
+    {
+        $body = sprintf(
+            '<p>Hello,</p>'
+            . '<p>We received a request to reset the password of your EcoRescue account.</p>'
+            . '<p style="margin:24px 0;"><a href="%1$s" style="background:#10b981;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;">Choose a new password</a></p>'
+            . '<p style="font-size:13px;color:#6b7280;">Or copy this link into your browser:<br><a href="%1$s">%1$s</a></p>'
+            . '<p style="font-size:13px;color:#6b7280;">The link is valid for 1 hour and can be used once. '
+            . 'If you did not ask for a new password, you can ignore this email: your password stays the same.</p>',
+            htmlspecialchars($resetLink, ENT_QUOTES, 'UTF-8')
+        );
+
+        $this->sendHtml($to, 'EcoRescue — Reset your password', $body);
+    }
+
     private function sendHtml(string $to, string $subject, string $bodyHtml): void
     {
         $html = sprintf(

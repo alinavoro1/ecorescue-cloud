@@ -83,6 +83,11 @@ export default function LoginPage() {
               placeholder="••••••••"
               style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', fontSize: '14px' }}
             />
+            <div style={{ textAlign: 'right', marginTop: '6px' }}>
+              <Link to="/forgot-password" style={{ color: 'var(--primary)', fontSize: '13px', fontWeight: 600 }}>
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           <button

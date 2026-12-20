@@ -188,6 +188,7 @@ After loading the fixtures, every demo account uses the password **`password123`
 ## 📐 Business rules
 
 - A package can be reserved by **one** customer only; if two customers reserve it at the same moment, the second one gets an error.
+- A customer can hold at most **3 active reservations**; picking one up or cancelling it frees a place.
 - Packages that are reserved, picked up or older than 24 hours **cannot be edited or deleted**.
 - A reservation that is not picked up within **2 hours** expires: the customer and the business are notified and the package becomes available again (while it is under 24 hours old).
 - A picked-up order **cannot be cancelled**, and an expired reservation cannot be marked as picked up.
@@ -195,6 +196,8 @@ After loading the fixtures, every demo account uses the password **`password123`
 - Every pickup and cancellation is stored in the **sale history**, which feeds the statistics and impact pages; each pickup is counted once.
 - When a package has no weight set, the impact stats estimate **1.2 kg** for it.
 - Each login creates its own session, so logging in on another device does not log you out. Logging out ends only the current session; changing the password ends all the others.
+- After **5 wrong passwords** in 15 minutes the login for that email is blocked for a while (per IP address).
+- **Forgot password:** the user gets an email with a link valid for 1 hour, usable once; setting the new password logs out every device. The answer is the same whether or not the email has an account, and at most 3 links can be requested per 15 minutes.
 - Deleting a customer cancels their active reservations; their picked-up orders stay in the history without the customer's name.
 - Customers and visitors browse **one city at a time**; the chosen city is remembered on the device. Businesses and administrators see all their packages directly.
 
@@ -258,7 +261,7 @@ The code is prepared for the Azure architecture in the project one-pager:
 | Photos | **Blob Storage** | Photos go through `PhotoStorageInterface`; add a Blob implementation and switch the alias in `config/services.yaml`. The frontend already accepts absolute photo URLs |
 | Monitoring | **Azure Monitor / Application Insights** | Health endpoint and structured logs |
 
-Also set `CORS_ALLOW_ORIGIN` to the Static Web App address.
+Also set `CORS_ALLOW_ORIGIN` to the Static Web App address and `FRONTEND_URL` to the same address (it is used in the password reset links).
 
 **Moving data from MariaDB to MySQL 8** (local MySQL or Azure): import a `mysqldump` of the MariaDB database, then
 convert the JSON column that MariaDB stores as text:
