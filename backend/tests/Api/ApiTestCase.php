@@ -36,6 +36,9 @@ abstract class ApiTestCase extends WebTestCase
             $this->runCommand(['command' => 'doctrine:fixtures:load', '--no-interaction' => true]);
             self::$preparedClasses[static::class] = true;
         }
+
+        // Login attempt counters must not leak from one test (or test run) into another
+        static::getContainer()->get('cache.rate_limiter')->clear();
     }
 
     private function runCommand(array $input): void
@@ -69,6 +72,23 @@ abstract class ApiTestCase extends WebTestCase
     {
         [$status, $data] = $this->api('POST', '/api/auth/login', null, ['email' => $email, 'password' => $password]);
         $this->assertSame(200, $status, 'Login failed for ' . $email);
+
+        return $data['token'];
+    }
+
+    /**
+     * Registers a brand-new customer and returns their token (no reservations yet).
+     */
+    protected function newCustomer(): string
+    {
+        [$status, $data] = $this->api('POST', '/api/auth/register', null, [
+            'email' => 'customer.' . bin2hex(random_bytes(5)) . '@example.com',
+            'password' => 'secret12',
+            'firstName' => 'Test',
+            'lastName' => 'Customer',
+            'phoneNumber' => '0712345678',
+        ]);
+        $this->assertSame(201, $status, 'Registration failed: ' . json_encode($data));
 
         return $data['token'];
     }

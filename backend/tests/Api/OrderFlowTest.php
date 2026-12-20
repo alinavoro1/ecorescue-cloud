@@ -20,14 +20,14 @@ final class OrderFlowTest extends ApiTestCase
     public function testReservePickUpAndNotify(): void
     {
         $business = $this->login('business@example.com');
-        $customer = $this->login('consumer@example.com');
+        $customer = $this->newCustomer();
         $package = $this->createPackage($business);
 
         [$status, $order] = $this->api('POST', '/api/orders', $customer, ['packageId' => $package['id']]);
         $this->assertSame(201, $status);
 
         // The package cannot be reserved twice
-        [$status] = $this->api('POST', '/api/orders', $this->login('consumer@example.com'), ['packageId' => $package['id']]);
+        [$status] = $this->api('POST', '/api/orders', $this->newCustomer(), ['packageId' => $package['id']]);
         $this->assertSame(409, $status);
 
         $this->assertContains('Reservation confirmed! 🎉', $this->notificationTitles($customer));
@@ -50,7 +50,7 @@ final class OrderFlowTest extends ApiTestCase
     public function testCancellingFreesThePackageAndTellsTheBusinessWhoCancelled(): void
     {
         $business = $this->login('business@example.com');
-        $customer = $this->login('consumer@example.com');
+        $customer = $this->newCustomer();
         $package = $this->createPackage($business);
 
         [, $order] = $this->api('POST', '/api/orders', $customer, ['packageId' => $package['id']]);
@@ -68,7 +68,7 @@ final class OrderFlowTest extends ApiTestCase
     public function testOthersCannotSeeOrCancelSomeoneElsesOrder(): void
     {
         $package = $this->createPackage($this->login('business@example.com'));
-        [, $order] = $this->api('POST', '/api/orders', $this->login('consumer@example.com'), ['packageId' => $package['id']]);
+        [, $order] = $this->api('POST', '/api/orders', $this->newCustomer(), ['packageId' => $package['id']]);
 
         [, $registered] = $this->api('POST', '/api/auth/register', null, [
             'email' => 'stranger@example.com', 'password' => 'secret12', 'firstName' => 'Other', 'lastName' => 'Person', 'phoneNumber' => '0722222222',
@@ -80,7 +80,7 @@ final class OrderFlowTest extends ApiTestCase
     public function testReservationsExpireAfterTwoHours(): void
     {
         $business = $this->login('business@example.com');
-        $customer = $this->login('consumer@example.com');
+        $customer = $this->newCustomer();
         $package = $this->createPackage($business);
         [, $order] = $this->api('POST', '/api/orders', $customer, ['packageId' => $package['id']]);
 

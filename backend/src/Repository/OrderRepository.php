@@ -54,4 +54,20 @@ class OrderRepository extends ServiceEntityRepository
 
         return $qb->getQuery()->getResult();
     }
+
+    /**
+     * Reservations of this customer that are not picked up yet and still inside the 2-hour pickup window.
+     */
+    public function countActiveReservations(Consumer $consumer): int
+    {
+        return (int) $this->createQueryBuilder('o')
+            ->select('COUNT(o.id)')
+            ->where('o.consumer = :consumer')
+            ->andWhere('o.fulfilled_at IS NULL')
+            ->andWhere('o.created_at >= :windowStart')
+            ->setParameter('consumer', $consumer)
+            ->setParameter('windowStart', new \DateTimeImmutable('-2 hours'))
+            ->getQuery()
+            ->getSingleScalarResult();
+    }
 }

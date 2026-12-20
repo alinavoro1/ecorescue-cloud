@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DataFixtures;
 
+use App\Controller\Api\OrderApiController;
 use App\Entity\Order;
 use App\Entity\Package;
 use App\Entity\SaleRecord;
@@ -82,6 +83,13 @@ class ExtraDataFixture extends Fixture
         $orderedPackages = [];
         $orderCount = 40;
 
+        // Respect the limit of active reservations per customer. The demo customer (the first one,
+        // consumer@example.com) already has one from AppFixtures, so it gets none here and can still reserve.
+        $activeSlots = [];
+        foreach ($consumers as $index => $candidate) {
+            $activeSlots[spl_object_id($candidate)] = $index === 0 ? 0 : OrderApiController::MAX_ACTIVE_RESERVATIONS;
+        }
+
         for ($i = 0; $i < $orderCount; $i++) {
             $package = $newPackages[$i % count($newPackages)];
             $packageId = spl_object_id($package);
@@ -91,7 +99,21 @@ class ExtraDataFixture extends Fixture
             }
             $orderedPackages[$packageId] = true;
 
-            $consumer = $consumers[$i % count($consumers)];
+            $consumer = null;
+            foreach ($consumers as $candidate) {
+                if ($activeSlots[spl_object_id($candidate)] > 0) {
+                    $consumer = $candidate;
+                    break;
+                }
+            }
+            if ($consumer === null) {
+                break; // every customer is at the limit
+            }
+            $activeSlots[spl_object_id($consumer)]--;
+            // Spread the reservations: the chosen customer goes to the end of the line
+            $consumers = array_values(array_filter($consumers, fn ($c) => $c !== $consumer));
+            $consumers[] = $consumer;
+
             $createdAt = new \DateTimeImmutable(sprintf('-%d minutes', mt_rand(10, 90)));
 
             $order = new Order();

@@ -15,6 +15,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api/auth', name: 'api_auth_')]
@@ -26,20 +27,30 @@ final class AuthController extends AbstractController
         UserRepository $userRepository,
         UserPasswordHasherInterface $passwordHasher,
         EntityManagerInterface $entityManager,
-        ApiTokenRepository $apiTokenRepository
+        ApiTokenRepository $apiTokenRepository,
+        RateLimiterFactoryInterface $loginLimiter
     ): JsonResponse {
         $data = json_decode($request->getContent(), true) ?? [];
-        $email = $data['email'] ?? '';
-        $password = $data['password'] ?? '';
+        $email = trim((string) ($data['email'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
 
-        if (empty($email) || empty($password)) {
+        if ($email === '' || $password === '') {
             return new JsonResponse(['error' => 'Email and password are required'], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Only failed attempts are counted (per email and IP); a successful login clears them
+        $limiter = $loginLimiter->create(mb_strtolower($email) . '|' . $request->getClientIp());
+        if ($limiter->consume(0)->getRemainingTokens() === 0) {
+            return self::tooManyAttempts($limiter->consume(1)->getRetryAfter(), 'Too many failed login attempts.');
         }
 
         $user = $userRepository->findOneBy(['email' => $email]);
         if (!$user || !$passwordHasher->isPasswordValid($user, $password)) {
+            $limiter->consume(1);
+
             return new JsonResponse(['error' => 'Invalid email or password'], Response::HTTP_UNAUTHORIZED);
         }
+        $limiter->reset();
 
         // A new session for this device; other devices stay logged in
         $apiTokenRepository->removeUserTokens($user, true);
@@ -239,6 +250,21 @@ final class AuthController extends AbstractController
         }
 
         return new JsonResponse(['message' => 'Logged out successfully']);
+    }
+
+    /**
+     * 429 response telling the user how long to wait.
+     */
+    private static function tooManyAttempts(\DateTimeImmutable $retryAfter, string $reason): JsonResponse
+    {
+        $seconds = max(1, $retryAfter->getTimestamp() - time());
+        $minutes = (int) ceil($seconds / 60);
+
+        return new JsonResponse(
+            ['error' => sprintf('%s Please try again in %d minute%s.', $reason, $minutes, $minutes === 1 ? '' : 's')],
+            Response::HTTP_TOO_MANY_REQUESTS,
+            ['Retry-After' => (string) $seconds]
+        );
     }
 
     private static function bearerToken(Request $request): ?string

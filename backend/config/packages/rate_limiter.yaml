@@ -1,0 +1,12 @@
+framework:
+    rate_limiter:
+        # Failed logins for the same email from the same IP: 5 per 15 minutes
+        login:
+            policy: sliding_window
+            limit: 5
+            interval: '15 minutes'
+        # "Forgot password" requests for the same email from the same IP: 3 per 15 minutes
+        password_reset:
+            policy: sliding_window
+            limit: 3
+            interval: '15 minutes'

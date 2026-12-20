@@ -36,7 +36,7 @@ final class PackageTest extends ApiTestCase
     public function testOnlyTheOwnerOrAnAdminCanEditAPackage(): void
     {
         $package = $this->createPackage($this->login('business@example.com'));
-        $customer = $this->login('consumer@example.com');
+        $customer = $this->newCustomer();
 
         $this->assertSame(403, $this->api('PUT', "/api/packages/{$package['id']}", $customer, ['name' => 'Mine now'])[0]);
         $this->assertSame(200, $this->api('PUT', "/api/packages/{$package['id']}", $this->login('admin@example.com'), ['name' => 'Renamed by admin'])[0]);
@@ -62,7 +62,7 @@ final class PackageTest extends ApiTestCase
         $package = $this->createPackage($business);
         $this->assertSame($before + 1, $countFor(), 'A new package is counted');
 
-        $this->api('POST', '/api/orders', $this->login('consumer@example.com'), ['packageId' => $package['id']]);
+        $this->api('POST', '/api/orders', $this->newCustomer(), ['packageId' => $package['id']]);
         $this->assertSame($before, $countFor(), 'A reserved package is no longer counted');
     }
 
@@ -70,7 +70,7 @@ final class PackageTest extends ApiTestCase
     {
         $business = $this->login('business@example.com');
         $package = $this->createPackage($business);
-        $this->api('POST', '/api/orders', $this->login('consumer@example.com'), ['packageId' => $package['id']]);
+        $this->api('POST', '/api/orders', $this->newCustomer(), ['packageId' => $package['id']]);
 
         $this->assertSame(400, $this->api('PUT', "/api/packages/{$package['id']}", $business, ['name' => 'Changed'])[0]);
         $this->assertSame(400, $this->api('DELETE', "/api/packages/{$package['id']}", $business)[0]);

@@ -25,6 +25,8 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/orders', name: 'api_orders_')]
 final class OrderApiController extends AbstractController
 {
+    public const MAX_ACTIVE_RESERVATIONS = 3;
+
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(
         Request $request,
@@ -115,6 +117,7 @@ final class OrderApiController extends AbstractController
     public function create(
         Request $request,
         PackageRepository $packageRepository,
+        OrderRepository $orderRepository,
         UserRepository $userRepository,
         EntityManagerInterface $entityManager,
         MessageBusInterface $bus
@@ -142,6 +145,14 @@ final class OrderApiController extends AbstractController
 
         if ($package->getConsumerOrder() !== null) {
             return new JsonResponse(['error' => 'This package has already been ordered'], Response::HTTP_CONFLICT);
+        }
+
+        // One customer cannot block many packages at once
+        if ($orderRepository->countActiveReservations($consumer) >= self::MAX_ACTIVE_RESERVATIONS) {
+            return new JsonResponse(['error' => sprintf(
+                'You can have at most %d active reservations. Pick up or cancel one of them first.',
+                self::MAX_ACTIVE_RESERVATIONS
+            )], Response::HTTP_CONFLICT);
         }
 
         $threshold = new \DateTimeImmutable('-24 hours');

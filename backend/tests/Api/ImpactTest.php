@@ -18,7 +18,7 @@ final class ImpactTest extends ApiTestCase
     public function testAPickupIsAddedToTheStats(): void
     {
         $business = $this->login('business@example.com');
-        $customer = $this->login('consumer@example.com');
+        $customer = $this->newCustomer();
         [, $before] = $this->api('GET', '/api/impact/stats', $customer);
 
         $package = $this->createPackage($business, ['price' => 10, 'originalPrice' => 25]);
